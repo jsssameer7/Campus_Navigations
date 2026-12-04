@@ -1,0 +1,6 @@
+{
+  "name": "REVA Campus",
+  "description": "REVA University Campus Navigation and Discovery System with interactive campus blueprint map, route finder, facility & department directory, multilingual visitor guide, and Gemini-powered FAQ assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
