@@ -33,10 +33,13 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -57,9 +60,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,16 +75,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.data.i18n.AppLanguage
 import com.example.data.i18n.LocalizedStrings
+import com.example.data.local.AnnouncementEntity
 import com.example.data.local.CampusCategories
+import com.example.data.local.CampusEventCategories
+import com.example.data.local.CampusPhotoEntity
 import com.example.data.local.DepartmentEntity
 import com.example.data.local.FacilityEntity
+import com.example.ui.components.CampusPhotoImage
 import com.example.ui.components.CategoryBadgePill
 import com.example.ui.components.SampleDataBanner
 import com.example.ui.components.categoryColor
@@ -89,6 +98,7 @@ import com.example.ui.components.categoryIcon
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.ParkGreen
 import com.example.ui.theme.RoyalPurple
+import java.io.File
 
 @Composable
 fun DiscoverScreen(
@@ -98,6 +108,7 @@ fun DiscoverScreen(
     selectedCategory: String,
     facilities: List<FacilityEntity>,
     departments: List<DepartmentEntity>,
+    announcements: List<AnnouncementEntity>,
     bookmarkedIds: Set<String>,
     onSelectCategory: (String) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
@@ -106,13 +117,15 @@ fun DiscoverScreen(
     onOpenDepartmentDetail: (String) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onLocateOnMap: (String) -> Unit,
-    onRouteToFacility: (String) -> Unit
+    onRouteToFacility: (String) -> Unit,
+    onLocateEventOnMap: (AnnouncementEntity) -> Unit,
+    onRouteToEvent: (AnnouncementEntity) -> Unit
 ) {
-    var activeSubTab by remember { mutableIntStateOf(initialTab) }
+    var activeSubTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
     var searchQuery by remember { mutableStateOf("") }
 
     LaunchedEffect(initialTab) {
-        activeSubTab = initialTab
+        activeSubTab = initialTab.coerceIn(0, 3)
     }
 
     Column(
@@ -120,10 +133,11 @@ fun DiscoverScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        TabRow(
+        ScrollableTabRow(
             selectedTabIndex = activeSubTab,
             containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = NavyPrimary
+            contentColor = NavyPrimary,
+            edgePadding = 12.dp
         ) {
             Tab(
                 selected = activeSubTab == 0,
@@ -142,6 +156,12 @@ fun DiscoverScreen(
                 onClick = { activeSubTab = 2 },
                 text = { Text(strings.visitorGuideTab, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.testTag("discover_tab_visitor")
+            )
+            Tab(
+                selected = activeSubTab == 3,
+                onClick = { activeSubTab = 3 },
+                text = { Text("Notice Board", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                modifier = Modifier.testTag("discover_tab_notices")
             )
         }
 
@@ -169,11 +189,18 @@ fun DiscoverScreen(
                 onOpenDetail = onOpenDepartmentDetail,
                 onLocateOnMap = onLocateOnMap
             )
-            else -> MultilingualVisitorGuideTab(
+            2 -> MultilingualVisitorGuideTab(
                 strings = strings,
                 currentLanguage = currentLanguage,
                 onSelectLanguage = onSelectLanguage,
                 onOpenMainGateOnMap = { onLocateOnMap("fac_main_gate") }
+            )
+            else -> NoticeBoardTab(
+                announcements = announcements,
+                searchQuery = searchQuery,
+                onSearchChange = { searchQuery = it },
+                onLocateEventOnMap = onLocateEventOnMap,
+                onRouteToEvent = onRouteToEvent
             )
         }
     }
@@ -582,6 +609,7 @@ private fun MultilingualVisitorGuideTab(
 @Composable
 fun FacilityDetailScreen(
     facility: FacilityEntity,
+    photos: List<CampusPhotoEntity>,
     strings: LocalizedStrings,
     isBookmarked: Boolean,
     onBack: () -> Unit,
@@ -640,6 +668,44 @@ fun FacilityDetailScreen(
             CategoryBadgePill(facility.category)
 
             Text(facility.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            if (photos.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(photos, key = { it.id }) { photo ->
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.width(260.dp)
+                        ) {
+                            Column {
+                                CampusPhotoImage(
+                                    drawableName = photo.drawableName,
+                                    imagePath = photo.imagePath,
+                                    contentDescription = photo.title,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(145.dp)
+                                )
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text(
+                                        text = photo.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = photo.placeName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = RoyalPurple,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Text(facility.description, style = MaterialTheme.typography.bodyLarge)
 
             Card(
@@ -878,6 +944,249 @@ fun DepartmentDetailScreen(
             }
 
             SampleDataBanner(text = strings.sampleDataNotice)
+        }
+    }
+}
+
+@Composable
+private fun NoticeBoardTab(
+    announcements: List<AnnouncementEntity>,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    onLocateEventOnMap: (AnnouncementEntity) -> Unit,
+    onRouteToEvent: (AnnouncementEntity) -> Unit
+) {
+    var selectedFilter by remember { mutableStateOf(CampusEventCategories.ALL) }
+    val runningCount = remember(announcements) { announcements.count { it.isRunningNow } }
+    val filterOptions = remember(announcements) {
+        (CampusEventCategories.filterChips + announcements.map { it.category }).distinct()
+    }
+
+    val filtered = remember(announcements, selectedFilter, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        announcements.filter { ann ->
+            val filterOk = when (selectedFilter) {
+                "All" -> true
+                "Running Now" -> ann.isRunningNow
+                else -> ann.category == selectedFilter
+            }
+            val qOk = q.isEmpty() ||
+                ann.title.lowercase().contains(q) ||
+                ann.summary.lowercase().contains(q) ||
+                ann.locationName.lowercase().contains(q) ||
+                ann.category.lowercase().contains(q)
+            filterOk && qOk
+        }
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(RoyalPurple),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Campaign, contentDescription = null, tint = Color.White)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "REVA Campus Notice Board",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = NavyPrimary
+                        )
+                        Text(
+                            text = "$runningCount running live on campus • ${announcements.size} total notices & posters",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchChange,
+                placeholder = { Text("Search live events, workshops, venues...") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("notice_board_search")
+            )
+        }
+
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(filterOptions) { option ->
+                    FilterChip(
+                        selected = selectedFilter == option,
+                        onClick = { selectedFilter = option },
+                        label = { Text(option) }
+                    )
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Event, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("No events or notices match your filter", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        } else {
+            items(filtered, key = { it.id }) { ann ->
+                val posterFile = remember(ann.posterPath) {
+                    ann.posterPath?.let { File(it) }?.takeIf { it.exists() }
+                }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("notice_board_card_${ann.id}"),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(
+                        width = if (ann.isRunningNow) 1.5.dp else 1.dp,
+                        color = if (ann.isRunningNow) ParkGreen else MaterialTheme.colorScheme.outline
+                    )
+                ) {
+                    Column {
+                        if (posterFile != null) {
+                            AsyncImage(
+                                model = posterFile,
+                                contentDescription = "${ann.title} event poster",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(180.dp)
+                                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (ann.isRunningNow) {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = ParkGreen.copy(alpha = 0.16f)
+                                        ) {
+                                            Text(
+                                                text = "RUNNING NOW",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ParkGreen,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = RoyalPurple.copy(alpha = 0.12f)
+                                    ) {
+                                        Text(
+                                            text = ann.category,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = RoyalPurple,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = ann.dateLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Text(ann.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(ann.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (ann.details.isNotBlank() && ann.details != ann.summary) {
+                                Text(ann.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Place, contentDescription = null, modifier = Modifier.size(15.dp), tint = NavyPrimary)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(ann.locationName, style = MaterialTheme.typography.bodySmall, color = NavyPrimary, fontWeight = FontWeight.Medium)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(ann.timeLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onLocateEventOnMap(ann) },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Map Event", style = MaterialTheme.typography.labelMedium)
+                                }
+                                Button(
+                                    onClick = { onRouteToEvent(ann) },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple)
+                                ) {
+                                    Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Navigate", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

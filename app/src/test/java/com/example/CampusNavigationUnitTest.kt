@@ -1,0 +1,161 @@
+package com.example
+
+import com.example.data.local.CampusSeedData
+import com.example.data.local.ConstructionZoneEntity
+import com.example.data.location.CampusLocationTracker
+import com.example.data.routing.CampusRouteEngine
+import com.example.data.routing.RoutePreference
+import com.example.data.routing.TurnDirection
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CampusNavigationUnitTest {
+
+    @Test
+    fun `all seed facilities have valid normalized blueprint coordinates`() {
+        assertTrue(CampusSeedData.facilities.isNotEmpty())
+        val ids = CampusSeedData.facilities.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+
+        CampusSeedData.facilities.forEach { facility ->
+            assertTrue("${facility.name} mapX out of bounds", facility.mapX in 0f..1f)
+            assertTrue("${facility.name} mapY out of bounds", facility.mapY in 0f..1f)
+        }
+    }
+
+    @Test
+    fun `updated blueprint includes required locations and new landmarks`() {
+        val names = CampusSeedData.facilities.map { it.name }.toSet()
+        val expectedNames = listOf(
+            "Administration Block",
+            "Swami Vivekananda Block",
+            "Health Centre",
+            "Brand Store",
+            "Boys News Centre",
+            "Administration Garden",
+            "Sir CV Raman Block",
+            "Central Library",
+            "Science Block",
+            "Sir M Visvesvaraya Block",
+            "REVA Playground",
+            "Food Court",
+            "Karnataka Bank ATM (REVA Campus)",
+            "REVA Academy for Corporate Excellence",
+            "REVA Tanaga",
+            "Reva Volleyball Court",
+            "Reva Basketball Court",
+            "Stanza Living Zagreb House"
+        )
+        expectedNames.forEach { expected ->
+            assertTrue("Missing expected campus landmark: $expected", names.contains(expected))
+        }
+    }
+
+    @Test
+    fun `campus route engine finds valid walking routes across updated road network`() {
+        val byId = CampusSeedData.facilities.associateBy { it.id }
+        val mainGate = byId.getValue("fac_main_gate")
+        val library = byId.getValue("fac_library")
+        val basketball = byId.getValue("fac_basketball_court")
+        val zagreb = byId.getValue("fac_stanza_zagreb")
+
+        val gateToLib = CampusRouteEngine.computeRoute(mainGate, library, RoutePreference.QUICKEST)
+        assertTrue(gateToLib.totalDistanceMeters > 0)
+        assertTrue(gateToLib.pathPoints.size >= 4)
+        assertEquals(TurnDirection.START, gateToLib.steps.first().direction)
+        assertEquals(TurnDirection.ARRIVE, gateToLib.steps.last().direction)
+
+        val libToCourts = CampusRouteEngine.computeRoute(library, basketball, RoutePreference.SHADED)
+        assertTrue(libToCourts.totalDistanceMeters > 0)
+        assertTrue(libToCourts.steps.size >= 3)
+
+        val gateToZagreb = CampusRouteEngine.computeRoute(mainGate, zagreb, RoutePreference.ACCESSIBLE)
+        assertTrue(gateToZagreb.totalDistanceMeters > gateToLib.totalDistanceMeters)
+        assertTrue(gateToZagreb.estimatedMinutes >= 1)
+    }
+
+    @Test
+    fun `route engine detours around active blocked construction zones`() {
+        val byId = CampusSeedData.facilities.associateBy { it.id }
+        val mainGate = byId.getValue("fac_main_gate")
+        val library = byId.getValue("fac_library")
+
+        val blockedZone = ConstructionZoneEntity(
+            id = "con_test_block",
+            title = "West Academic Walkway Closure",
+            description = "Blocked test segment",
+            severity = "BLOCKED",
+            mapX = 0.262f,
+            mapY = 0.275f,
+            isActive = true
+        )
+
+        val normalRoute = CampusRouteEngine.computeRoute(mainGate, library, RoutePreference.QUICKEST)
+        val detouredRoute = CampusRouteEngine.computeRoute(
+            origin = mainGate,
+            destination = library,
+            preference = RoutePreference.QUICKEST,
+            activeConstructions = listOf(blockedZone)
+        )
+
+        assertEquals(0, normalRoute.bypassedConstructionCount)
+        assertTrue(detouredRoute.bypassedConstructionCount >= 1)
+        assertTrue(detouredRoute.totalDistanceMeters >= normalRoute.totalDistanceMeters)
+    }
+
+    @Test
+    fun `seed notice board running events, constructions, and maps link are valid`() {
+        val runningEvents = CampusSeedData.announcements.filter { it.isRunningNow }
+        assertTrue(runningEvents.isNotEmpty())
+        runningEvents.forEach { ev ->
+            assertTrue("Event mapX missing", (ev.mapX ?: -1f) in 0f..1f)
+            assertTrue("Event mapY missing", (ev.mapY ?: -1f) in 0f..1f)
+        }
+
+        assertTrue(CampusSeedData.constructionZones.isNotEmpty())
+        CampusSeedData.constructionZones.forEach { zone ->
+            assertTrue(zone.mapX in 0f..1f)
+            assertTrue(zone.mapY in 0f..1f)
+        }
+
+        assertEquals("https://maps.app.goo.gl/BM7oom7fgDbh1Bkc9", CampusLocationTracker.REVA_GOOGLE_MAPS_URL)
+    }
+
+    @Test
+    fun `all six requested event filter categories are present and represented in seed events`() {
+        val requiredCategories = listOf(
+            "Sports Event",
+            "Hackathons",
+            "Culture Programs",
+            "College Events",
+            "Campus Events",
+            "Brand Events"
+        )
+        val filterChips = com.example.data.local.CampusEventCategories.filterChips
+        val seedCategories = CampusSeedData.announcements.map { it.category }.toSet()
+
+        requiredCategories.forEach { cat ->
+            assertTrue("Missing event filter chip: $cat", filterChips.contains(cat))
+            assertTrue("Missing seeded showcase event for category: $cat", seedCategories.contains(cat))
+        }
+    }
+
+    @Test
+    fun `seeded campus landmark photos have valid titles, place tags, coordinates, and facility links`() {
+        val photos = CampusSeedData.campusPhotos
+        assertEquals(14, photos.size)
+        val facilityIds = CampusSeedData.facilities.map { it.id }.toSet()
+        val photoIds = photos.map { it.id }.toSet()
+        assertEquals(photos.size, photoIds.size)
+
+        photos.forEach { photo ->
+            assertTrue("Blank title for ${photo.id}", photo.title.isNotBlank())
+            assertTrue("Blank placeName for ${photo.id}", photo.placeName.isNotBlank())
+            assertTrue("Missing facility ${photo.facilityId} for ${photo.id}", facilityIds.contains(photo.facilityId))
+            assertTrue("${photo.id} mapX out of bounds", photo.mapX in 0f..1f)
+            assertTrue("${photo.id} mapY out of bounds", photo.mapY in 0f..1f)
+            assertTrue("Missing drawableName for ${photo.id}", !photo.drawableName.isNullOrBlank())
+        }
+    }
+}

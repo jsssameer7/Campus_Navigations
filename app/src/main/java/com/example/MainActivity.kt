@@ -92,6 +92,10 @@ fun RevaCampusAppRoot(viewModel: CampusViewModel) {
     val departments by viewModel.departments.collectAsStateWithLifecycle()
     val faqs by viewModel.faqs.collectAsStateWithLifecycle()
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
+    val constructionZones by viewModel.constructionZones.collectAsStateWithLifecycle()
+    val mapConfig by viewModel.mapConfig.collectAsStateWithLifecycle()
+    val campusPhotos by viewModel.campusPhotos.collectAsStateWithLifecycle()
+    val liveLocation by viewModel.liveLocation.collectAsStateWithLifecycle()
     val users by viewModel.users.collectAsStateWithLifecycle()
     val bookmarkedIds by viewModel.bookmarkedIds.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
@@ -100,12 +104,16 @@ fun RevaCampusAppRoot(viewModel: CampusViewModel) {
     val selectedDepartmentDetailId by viewModel.selectedDepartmentDetailId.collectAsStateWithLifecycle()
     val selectedAnnouncementDetail by viewModel.selectedAnnouncementDetail.collectAsStateWithLifecycle()
     val showAdminDashboard by viewModel.showAdminDashboard.collectAsStateWithLifecycle()
+    val adminInitialTab by viewModel.adminInitialTab.collectAsStateWithLifecycle()
 
     val discoverInitialTab by viewModel.discoverInitialTab.collectAsStateWithLifecycle()
     val discoverCategoryFilter by viewModel.discoverCategoryFilter.collectAsStateWithLifecycle()
 
     val mapMode by viewModel.mapMode.collectAsStateWithLifecycle()
     val selectedMapFacilityId by viewModel.selectedMapFacilityId.collectAsStateWithLifecycle()
+    val selectedMapEventId by viewModel.selectedMapEventId.collectAsStateWithLifecycle()
+    val selectedMapConstructionId by viewModel.selectedMapConstructionId.collectAsStateWithLifecycle()
+    val selectedMapPhotoId by viewModel.selectedMapPhotoId.collectAsStateWithLifecycle()
     val routeOriginId by viewModel.routeOriginId.collectAsStateWithLifecycle()
     val routeDestinationId by viewModel.routeDestinationId.collectAsStateWithLifecycle()
     val routePreference by viewModel.routePreference.collectAsStateWithLifecycle()
@@ -155,16 +163,27 @@ fun RevaCampusAppRoot(viewModel: CampusViewModel) {
             departments = departments,
             faqs = faqs,
             announcements = announcements,
+            constructionZones = constructionZones,
+            mapConfig = mapConfig,
+            campusPhotos = campusPhotos,
             users = users,
+            initialTab = adminInitialTab,
             onBack = viewModel::closeAdminDashboard,
             onSaveFacility = viewModel::saveFacility,
+            onUpdateFacilityNameAndPointer = viewModel::updateFacilityNameAndPointer,
             onDeleteFacility = viewModel::deleteFacility,
             onSaveDepartment = viewModel::saveDepartment,
             onDeleteDepartment = viewModel::deleteDepartment,
             onSaveFaq = viewModel::saveFaq,
             onDeleteFaq = viewModel::deleteFaq,
-            onSaveAnnouncement = viewModel::saveAnnouncement,
+            onSaveAnnouncementWithPoster = viewModel::saveAnnouncementWithPoster,
             onDeleteAnnouncement = viewModel::deleteAnnouncement,
+            onSaveConstruction = viewModel::saveConstructionZone,
+            onDeleteConstruction = viewModel::deleteConstructionZone,
+            onSaveCampusPhoto = viewModel::saveCampusPhotoWithImage,
+            onDeleteCampusPhoto = viewModel::deleteCampusPhoto,
+            onUpgradeCampusMap = viewModel::upgradeCampusMap,
+            onResetCampusMap = viewModel::resetCampusMapToDefault,
             onToggleUserRole = viewModel::updateUserRole,
             onDeleteUser = viewModel::deleteUserAccount
         )
@@ -175,6 +194,7 @@ fun RevaCampusAppRoot(viewModel: CampusViewModel) {
     if (detailFacility != null) {
         FacilityDetailScreen(
             facility = detailFacility,
+            photos = campusPhotos.filter { it.facilityId == detailFacility.id },
             strings = strings,
             isBookmarked = bookmarkedIds.contains(detailFacility.id),
             onBack = viewModel::closeFacilityDetail,
@@ -276,6 +296,10 @@ fun RevaCampusAppRoot(viewModel: CampusViewModel) {
                             facilities = facilities,
                             departments = departments,
                             announcements = announcements,
+                            constructionZones = constructionZones,
+                            mapConfig = mapConfig,
+                            campusPhotos = campusPhotos,
+                            liveLocation = liveLocation,
                             bookmarkedIds = bookmarkedIds,
                             searchHistory = searchHistory,
                             selectedAnnouncement = selectedAnnouncementDetail,
@@ -293,6 +317,17 @@ fun RevaCampusAppRoot(viewModel: CampusViewModel) {
                             },
                             onRouteToFacility = { viewModel.routeToFacility(it) },
                             onLocateOnMap = viewModel::openFacilityOnMap,
+                            onLocateEventOnMap = viewModel::openEventOnMap,
+                            onRouteToEvent = viewModel::routeToEvent,
+                            onLocateConstructionOnMap = { zone ->
+                                viewModel.selectMapConstruction(zone.id)
+                                viewModel.setMapMode(MapViewMode.EXPLORE)
+                                viewModel.selectTab(MainTab.MAP)
+                            },
+                            onLocatePhotoOnMap = viewModel::openCampusPhotoOnMap,
+                            onOpenAdminCampusPhotos = { viewModel.openAdminDashboardTab(3) },
+                            onOpenNoticeBoard = { viewModel.openDiscoverTab(3) },
+                            onSaveEventWithPoster = viewModel::saveAnnouncementWithPoster,
                             onToggleBookmark = viewModel::toggleBookmark,
                             onOpenAnnouncement = viewModel::openAnnouncementDetail,
                             onCloseAnnouncement = viewModel::closeAnnouncementDetail
@@ -301,9 +336,17 @@ fun RevaCampusAppRoot(viewModel: CampusViewModel) {
                         MainTab.MAP -> CampusMapScreen(
                             strings = strings,
                             facilities = facilities,
+                            announcements = announcements,
+                            constructionZones = constructionZones,
+                            mapConfig = mapConfig,
+                            campusPhotos = campusPhotos,
+                            liveLocation = liveLocation,
                             bookmarkedIds = bookmarkedIds,
                             mapMode = mapMode,
                             selectedFacilityId = selectedMapFacilityId,
+                            selectedEventId = selectedMapEventId,
+                            selectedConstructionId = selectedMapConstructionId,
+                            selectedPhotoId = selectedMapPhotoId,
                             routeOriginId = routeOriginId,
                             routeDestinationId = routeDestinationId,
                             routePreference = routePreference,
@@ -312,6 +355,9 @@ fun RevaCampusAppRoot(viewModel: CampusViewModel) {
                             activeStepIndex = activeStepIndex,
                             onSetMapMode = viewModel::setMapMode,
                             onSelectFacility = viewModel::selectMapFacility,
+                            onSelectEvent = viewModel::selectMapEvent,
+                            onSelectConstruction = viewModel::selectMapConstruction,
+                            onSelectPhoto = viewModel::selectMapPhoto,
                             onOpenFacilityDetail = viewModel::openFacilityDetail,
                             onToggleBookmark = viewModel::toggleBookmark,
                             onSetOrigin = viewModel::setRouteOrigin,
@@ -321,7 +367,12 @@ fun RevaCampusAppRoot(viewModel: CampusViewModel) {
                             onStartNavigation = viewModel::startActiveNavigation,
                             onStopNavigation = viewModel::stopActiveNavigation,
                             onAdvanceStep = viewModel::advanceStep,
-                            onRouteToFacility = { viewModel.routeToFacility(it) }
+                            onRouteToFacility = { viewModel.routeToFacility(it) },
+                            onRouteToEvent = viewModel::routeToEvent,
+                            onRouteToPhoto = viewModel::routeToPhotoPlace,
+                            onStartLiveTracking = viewModel::startLiveLocationTracking,
+                            onStopLiveTracking = viewModel::stopLiveLocationTracking,
+                            onUseLiveLocationOrigin = viewModel::useLiveLocationAsRouteOrigin
                         )
 
                         MainTab.DISCOVER -> DiscoverScreen(
@@ -331,6 +382,7 @@ fun RevaCampusAppRoot(viewModel: CampusViewModel) {
                             selectedCategory = discoverCategoryFilter,
                             facilities = facilities,
                             departments = departments,
+                            announcements = announcements,
                             bookmarkedIds = bookmarkedIds,
                             onSelectCategory = viewModel::setDiscoverCategoryFilter,
                             onSelectLanguage = viewModel::setLanguage,
@@ -339,7 +391,9 @@ fun RevaCampusAppRoot(viewModel: CampusViewModel) {
                             onOpenDepartmentDetail = viewModel::openDepartmentDetail,
                             onToggleBookmark = viewModel::toggleBookmark,
                             onLocateOnMap = viewModel::openFacilityOnMap,
-                            onRouteToFacility = { viewModel.routeToFacility(it) }
+                            onRouteToFacility = { viewModel.routeToFacility(it) },
+                            onLocateEventOnMap = viewModel::openEventOnMap,
+                            onRouteToEvent = viewModel::routeToEvent
                         )
 
                         MainTab.FAQ -> FaqAssistantScreen(

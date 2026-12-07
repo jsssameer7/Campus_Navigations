@@ -54,9 +54,12 @@ interface CampusDao {
     @Query("DELETE FROM faqs WHERE id = :id")
     suspend fun deleteFaq(id: String)
 
-    // Announcements
-    @Query("SELECT * FROM announcements ORDER BY isFeatured DESC, id DESC")
+    // Announcements & Notice Board Events
+    @Query("SELECT * FROM announcements ORDER BY isRunningNow DESC, isFeatured DESC, id DESC")
     fun observeAnnouncements(): Flow<List<AnnouncementEntity>>
+
+    @Query("SELECT id FROM announcements")
+    suspend fun getAllAnnouncementIds(): List<String>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAnnouncement(announcement: AnnouncementEntity)
@@ -66,6 +69,48 @@ interface CampusDao {
 
     @Query("DELETE FROM announcements WHERE id = :id")
     suspend fun deleteAnnouncement(id: String)
+
+    // Construction Zones
+    @Query("SELECT * FROM construction_zones ORDER BY isActive DESC, title ASC")
+    fun observeConstructionZones(): Flow<List<ConstructionZoneEntity>>
+
+    @Query("SELECT COUNT(*) FROM construction_zones")
+    suspend fun getConstructionCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertConstructionZone(zone: ConstructionZoneEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertConstructionZones(zones: List<ConstructionZoneEntity>)
+
+    @Query("DELETE FROM construction_zones WHERE id = :id")
+    suspend fun deleteConstructionZone(id: String)
+
+    // Map Configuration (Upgraded Blueprint)
+    @Query("SELECT * FROM campus_map_config WHERE id = 'default' LIMIT 1")
+    fun observeMapConfig(): Flow<CampusMapConfigEntity?>
+
+    @Query("SELECT * FROM campus_map_config WHERE id = 'default' LIMIT 1")
+    suspend fun getMapConfig(): CampusMapConfigEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMapConfig(config: CampusMapConfigEntity)
+
+    // Campus Landmark Photos & Place Tags
+    @Query("SELECT * FROM campus_photos ORDER BY createdAt DESC, title ASC")
+    fun observeCampusPhotos(): Flow<List<CampusPhotoEntity>>
+
+    @Query("SELECT id FROM campus_photos")
+    suspend fun getAllCampusPhotoIds(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCampusPhoto(photo: CampusPhotoEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCampusPhotos(photos: List<CampusPhotoEntity>)
+
+    @Query("DELETE FROM campus_photos WHERE id = :id")
+    suspend fun deleteCampusPhoto(id: String)
 
     // Bookmarks
     @Query("SELECT * FROM bookmarks WHERE userEmail = :userEmail ORDER BY createdAt DESC")

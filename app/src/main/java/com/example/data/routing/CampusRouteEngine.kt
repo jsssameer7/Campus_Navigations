@@ -1,5 +1,6 @@
 package com.example.data.routing
 
+import com.example.data.local.ConstructionZoneEntity
 import com.example.data.local.FacilityEntity
 import java.util.PriorityQueue
 import kotlin.math.hypot
@@ -33,7 +34,8 @@ data class ComputedCampusRoute(
     val totalDistanceMeters: Int,
     val estimatedMinutes: Int,
     val pathPoints: List<Pair<Float, Float>>,
-    val steps: List<RouteStep>
+    val steps: List<RouteStep>,
+    val bypassedConstructionCount: Int = 0
 )
 
 private data class RoadNode(
@@ -147,7 +149,8 @@ object CampusRouteEngine {
     fun computeRoute(
         origin: FacilityEntity,
         destination: FacilityEntity,
-        preference: RoutePreference = RoutePreference.QUICKEST
+        preference: RoutePreference = RoutePreference.QUICKEST,
+        activeConstructions: List<ConstructionZoneEntity> = emptyList()
     ): ComputedCampusRoute {
         if (origin.id == destination.id) {
             return ComputedCampusRoute(
@@ -170,8 +173,9 @@ object CampusRouteEngine {
 
         val startNodeId = nearestNodeId(origin.mapX, origin.mapY)
         val endNodeId = nearestNodeId(destination.mapX, destination.mapY)
+        val blockedZones = activeConstructions.filter { it.isActive && it.severity.equals("BLOCKED", ignoreCase = true) }
 
-        // Dijkstra shortest path on campus road graph
+        // Dijkstra shortest path on campus road graph (avoiding active BLOCKED construction zones)
         val dist = mutableMapOf<String, Float>().withDefault { Float.POSITIVE_INFINITY }
         val prevNode = mutableMapOf<String, String>()
         val prevRoad = mutableMapOf<String, String>()
@@ -179,6 +183,8 @@ object CampusRouteEngine {
 
         dist[startNodeId] = 0f
         pq.add(startNodeId to 0f)
+
+        var bypassedCount = 0
 
         while (pq.isNotEmpty()) {
             val (u, d) = pq.poll() ?: break
@@ -194,7 +200,19 @@ object CampusRouteEngine {
                     RoutePreference.SHADED -> edge.shadedFactor
                     RoutePreference.ACCESSIBLE -> edge.accessibleFactor
                 }
-                val cand = d + baseMeters * weightFactor
+                val midX = (uNode.x + vNode.x) / 2f
+                val midY = (uNode.y + vNode.y) / 2f
+                val hitsBlocked = blockedZones.any { zone ->
+                    hypot(zone.mapX - midX, zone.mapY - midY) < 0.055f ||
+                        hypot(zone.mapX - vNode.x, zone.mapY - vNode.y) < 0.045f
+                }
+                val constructionPenalty = if (hitsBlocked) {
+                    bypassedCount++
+                    4.5f
+                } else {
+                    1.0f
+                }
+                val cand = d + baseMeters * weightFactor * constructionPenalty
                 if (cand < dist.getValue(edge.to)) {
                     dist[edge.to] = cand
                     prevNode[edge.to] = u
@@ -227,7 +245,7 @@ object CampusRouteEngine {
             totalMeters += entryMeters
             steps.add(
                 RouteStep(
-                    instruction = "Exit ${origin.name} toward ${firstNode.name}",
+                    instruction = "Start from ${origin.name} toward ${firstNode.name}",
                     roadName = origin.locationLabel,
                     distanceMeters = entryMeters.roundToInt().coerceAtLeast(15),
                     direction = TurnDirection.START
@@ -288,7 +306,6 @@ object CampusRouteEngine {
         }
 
         val finalDistance = totalMeters.roundToInt().coerceAtLeast(35)
-        // Average campus walking speed ~75 meters/min (slower for accessible mode)
         val paceMetersPerMin = if (preference == RoutePreference.ACCESSIBLE) 62f else 78f
         val minutes = (finalDistance / paceMetersPerMin).roundToInt().coerceAtLeast(1)
 
@@ -299,7 +316,8 @@ object CampusRouteEngine {
             totalDistanceMeters = finalDistance,
             estimatedMinutes = minutes,
             pathPoints = points,
-            steps = steps
+            steps = steps,
+            bypassedConstructionCount = bypassedCount.coerceAtMost(blockedZones.size)
         )
     }
 

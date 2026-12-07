@@ -72,7 +72,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Geometric REVA University lattice-diamond emblem inspired by the uploaded campus blueprint.
+ * Official REVA University emblem & full logo using the uploaded university branding assets.
  */
 @Composable
 fun RevaGeometricEmblem(
@@ -81,38 +81,43 @@ fun RevaGeometricEmblem(
     primaryColor: Color = NavyPrimary,
     accentColor: Color = RoyalPurple
 ) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val cx = w / 2f
-        val cy = h / 2f
-        val r = w * 0.44f
-        val stroke = Stroke(width = w * 0.085f, cap = StrokeCap.Round)
+    Surface(
+        modifier = modifier.size(size),
+        shape = RoundedCornerShape(10.dp),
+        color = Color.White,
+        shadowElevation = 1.dp
+    ) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.ic_reva_campus_fg),
+            contentDescription = "REVA University logo",
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(3.dp)
+        )
+    }
+}
 
-        // Outer diamond
-        val outer = Path().apply {
-            moveTo(cx, cy - r)
-            lineTo(cx + r, cy)
-            lineTo(cx, cy + r)
-            lineTo(cx - r, cy)
-            close()
-        }
-        drawPath(outer, color = primaryColor, style = stroke)
-
-        // Inner woven lattice lines
-        val mid = r * 0.52f
-        drawLine(primaryColor, Offset(cx - mid, cy - mid), Offset(cx + mid, cy + mid), strokeWidth = w * 0.075f, cap = StrokeCap.Round)
-        drawLine(accentColor, Offset(cx + mid, cy - mid), Offset(cx - mid, cy + mid), strokeWidth = w * 0.075f, cap = StrokeCap.Round)
-
-        // Inner diamond node
-        val inner = Path().apply {
-            moveTo(cx, cy - r * 0.42f)
-            lineTo(cx + r * 0.42f, cy)
-            lineTo(cx, cy + r * 0.42f)
-            lineTo(cx - r * 0.42f, cy)
-            close()
-        }
-        drawPath(inner, color = accentColor, style = Stroke(width = w * 0.065f))
+@Composable
+fun RevaUniversityLogo(
+    modifier: Modifier = Modifier,
+    size: Dp = 96.dp
+) {
+    Surface(
+        modifier = modifier.size(size),
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White,
+        tonalElevation = 2.dp,
+        shadowElevation = 3.dp
+    ) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.reva_college_logo),
+            contentDescription = "REVA University Official Logo",
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(6.dp)
+        )
     }
 }
 
@@ -175,11 +180,7 @@ fun RevaTopBrandBar(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RevaGeometricEmblem(
-                        size = 30.dp,
-                        primaryColor = MaterialTheme.colorScheme.primary,
-                        accentColor = MaterialTheme.colorScheme.secondary
-                    )
+                    RevaGeometricEmblem(size = 36.dp)
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
@@ -378,3 +379,88 @@ fun CategoryBadgePill(
         )
     }
 }
+
+@Composable
+fun CampusBlueprintImage(
+    customPath: String?,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.FillBounds
+) {
+    val file = remember(customPath) {
+        customPath?.let { java.io.File(it) }?.takeIf { it.exists() }
+    }
+    if (file != null) {
+        coil.compose.AsyncImage(
+            model = file,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier
+        )
+    } else {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.reva_campus_blueprint),
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier
+        )
+    }
+}
+
+fun campusPhotoDrawableRes(drawableName: String?): Int? = when (drawableName) {
+    "campus_photo_aerial_sunset" -> com.example.R.drawable.campus_photo_aerial_sunset
+    "campus_photo_science_block" -> com.example.R.drawable.campus_photo_science_block
+    "campus_photo_vivekananda_sunset" -> com.example.R.drawable.campus_photo_vivekananda_sunset
+    "campus_photo_business_school" -> com.example.R.drawable.campus_photo_business_school
+    "campus_photo_central_library" -> com.example.R.drawable.campus_photo_central_library
+    "campus_photo_campus_aerial" -> com.example.R.drawable.campus_photo_campus_aerial
+    "campus_photo_eng_atrium" -> com.example.R.drawable.campus_photo_eng_atrium
+    "campus_photo_saugandhika" -> com.example.R.drawable.campus_photo_saugandhika
+    "campus_photo_cv_raman" -> com.example.R.drawable.campus_photo_cv_raman
+    "campus_photo_visvesvaraya" -> com.example.R.drawable.campus_photo_visvesvaraya
+    "campus_photo_vivekananda_day" -> com.example.R.drawable.campus_photo_vivekananda_day
+    "campus_photo_admin_block" -> com.example.R.drawable.campus_photo_admin_block
+    "campus_photo_courtyard_panorama" -> com.example.R.drawable.campus_photo_courtyard_panorama
+    "campus_photo_main_gate" -> com.example.R.drawable.campus_photo_main_gate
+    else -> null
+}
+
+@Composable
+fun CampusPhotoImage(
+    drawableName: String?,
+    imagePath: String?,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop
+) {
+    val file = remember(imagePath) {
+        imagePath?.let { java.io.File(it) }?.takeIf { it.exists() }
+    }
+    val resId = remember(drawableName) { campusPhotoDrawableRes(drawableName) }
+    when {
+        file != null -> coil.compose.AsyncImage(
+            model = file,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier
+        )
+        resId != null -> androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = resId),
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier
+        )
+        else -> Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Place,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+

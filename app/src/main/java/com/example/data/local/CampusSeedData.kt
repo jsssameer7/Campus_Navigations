@@ -35,6 +35,37 @@ object CampusCategories {
     )
 }
 
+object CampusEventCategories {
+    const val ALL = "All"
+    const val RUNNING_NOW = "Running Now"
+    const val SPORTS_EVENT = "Sports Event"
+    const val HACKATHONS = "Hackathons"
+    const val CULTURE_PROGRAMS = "Culture Programs"
+    const val COLLEGE_EVENTS = "College Events"
+    const val CAMPUS_EVENTS = "Campus Events"
+    const val BRAND_EVENTS = "Brand Events"
+
+    val adminEventCategories = listOf(
+        SPORTS_EVENT,
+        HACKATHONS,
+        CULTURE_PROGRAMS,
+        COLLEGE_EVENTS,
+        CAMPUS_EVENTS,
+        BRAND_EVENTS
+    )
+
+    val filterChips = listOf(
+        ALL,
+        RUNNING_NOW,
+        SPORTS_EVENT,
+        HACKATHONS,
+        CULTURE_PROGRAMS,
+        COLLEGE_EVENTS,
+        CAMPUS_EVENTS,
+        BRAND_EVENTS
+    )
+}
+
 object CampusSeedData {
 
     const val CAMPUS_NAME = "REVA University"
@@ -653,50 +684,272 @@ object CampusSeedData {
         AnnouncementEntity(
             id = "ann_orientation",
             title = "New Student Campus Orientation Tour (Sample)",
-            category = "Campus Event",
+            category = CampusEventCategories.CAMPUS_EVENTS,
             summary = "Guided walking tour covering Engineering Block, Central Library, and REVA NEST.",
             details = "Welcome to REVA University! Join student ambassadors at the Open Amphitheatre for an interactive walking tour across the western academic corridor, Central Library, and REVA NEST Business Incubator. Note: This is a sample campus event entry—verify official dates on the university noticeboard.",
-            dateLabel = "This Week",
+            dateLabel = "Today • Live",
             timeLabel = "10:00 AM – 12:00 PM",
             locationName = "Open Amphitheatre",
             facilityId = "fac_amphitheatre",
-            isFeatured = true
+            isFeatured = true,
+            mapX = 0.362f,
+            mapY = 0.600f,
+            isRunningNow = true
         ),
         AnnouncementEntity(
             id = "ann_nest_pitch",
-            title = "REVA NEST Startup Ideathon Showcase (Sample)",
-            category = "Innovation",
-            summary = "Student founders present early prototypes and pitch ideas to campus mentors.",
-            details = "Discover student-led innovation at REVA NEST Business Incubator just south of the Central Library. Open to all schools for demo exploration and networking. Sample event listing for demonstration.",
-            dateLabel = "Upcoming",
+            title = "REVA NEST 24-Hr AI & Startup Hackathon (Sample)",
+            category = CampusEventCategories.HACKATHONS,
+            summary = "Student teams build rapid prototypes and pitch tech solutions to mentors at REVA NEST.",
+            details = "Discover student-led innovation at REVA NEST Business Incubator just south of the Central Library. Open to all schools for demo exploration and mentoring. Sample event listing.",
+            dateLabel = "Today • Live",
             timeLabel = "2:00 PM – 5:00 PM",
             locationName = "REVA NEST – Business Incubator",
             facilityId = "fac_reva_nest",
-            isFeatured = true
+            isFeatured = true,
+            mapX = 0.378f,
+            mapY = 0.842f,
+            isRunningNow = true
+        ),
+        AnnouncementEntity(
+            id = "ann_culture_fest",
+            title = "REVA Kala Utsav Cultural Evening (Sample)",
+            category = CampusEventCategories.CULTURE_PROGRAMS,
+            summary = "Classical dance, acoustic music bands, and student theatre showcase under the stars.",
+            details = "Evening cultural celebration hosted by student arts and music clubs at the Open Amphitheatre. Sample program entry.",
+            dateLabel = "Friday",
+            timeLabel = "5:30 PM – 8:30 PM",
+            locationName = "Open Amphitheatre",
+            facilityId = "fac_amphitheatre",
+            isFeatured = true,
+            mapX = 0.362f,
+            mapY = 0.600f,
+            isRunningNow = false
+        ),
+        AnnouncementEntity(
+            id = "ann_brand_expo",
+            title = "REVA Brand Store & Merch Pop-Up Showcase (Sample)",
+            category = CampusEventCategories.BRAND_EVENTS,
+            summary = "Official university apparel launch, alumni merchandise booth, and campus photo wall.",
+            details = "Visit the REVA Brand Store & Innovation Plaza near North Entrance Avenue for official university merchandise showcases and campus partner booths.",
+            dateLabel = "This Week",
+            timeLabel = "10:30 AM – 4:30 PM",
+            locationName = "Brand Store",
+            facilityId = "fac_brand_store",
+            isFeatured = false,
+            mapX = 0.258f,
+            mapY = 0.145f,
+            isRunningNow = false
         ),
         AnnouncementEntity(
             id = "ann_library_workshop",
-            title = "Digital Research & E-Journal Discovery Workshop (Sample)",
-            category = "Academic",
+            title = "Annual Research & E-Journal Colloquium (Sample)",
+            category = CampusEventCategories.COLLEGE_EVENTS,
             summary = "Learn how to search academic databases, citation tools, and thesis archives.",
             details = "Hosted at the Central Library Knowledge Resource Centre. Recommended for first-year undergraduates and postgraduate researchers. Check the library desk for official registration.",
             dateLabel = "This Week",
             timeLabel = "11:30 AM – 1:00 PM",
             locationName = "Central Library",
             facilityId = "fac_library",
-            isFeatured = false
+            isFeatured = false,
+            mapX = 0.368f,
+            mapY = 0.752f,
+            isRunningNow = false
         ),
         AnnouncementEntity(
             id = "ann_sports_meet",
             title = "Inter-School Football & Athletics Trials (Sample)",
-            category = "Sports",
+            category = CampusEventCategories.SPORTS_EVENT,
             summary = "Open student fitness and squad selection trials at the North-East Oval.",
             details = "Report in athletic attire at the Sports Ground (Cricket / Football) pavilion. Bring your valid REVA student ID. Sample announcement.",
             dateLabel = "Weekend",
             timeLabel = "7:00 AM – 9:30 AM",
             locationName = "Sports Ground (Cricket / Football)",
             facilityId = "fac_sports_ground",
-            isFeatured = false
+            isFeatured = true,
+            mapX = 0.610f,
+            mapY = 0.248f,
+            isRunningNow = false
+        )
+    )
+
+    val constructionZones = listOf(
+        ConstructionZoneEntity(
+            id = "con_north_utility",
+            title = "West Academic Walkway Resurfacing (Sample)",
+            description = "Paving and shaded canopy installation along the west academic pedestrian lane. Use Central Green Park trail as an alternate walkway.",
+            severity = "CAUTION",
+            mapX = 0.262f,
+            mapY = 0.340f,
+            expectedEndDate = "Sample: Ongoing Maintenance",
+            isActive = true
+        ),
+        ConstructionZoneEntity(
+            id = "con_south_courtyard",
+            title = "South Courtyard Drainage & Ramp Upgrade (Sample)",
+            description = "Temporary pedestrian detour near South Knowledge Boulevard east of REVA NEST while accessible ramps are upgraded.",
+            severity = "DETOUR",
+            mapX = 0.450f,
+            mapY = 0.785f,
+            expectedEndDate = "Sample: This Month",
+            isActive = true
+        )
+    )
+
+    val campusPhotos = listOf(
+        CampusPhotoEntity(
+            id = "photo_main_gate",
+            title = "REVA Main Gate Entrance Dome",
+            caption = "Illuminated spherical glass entrance dome along Belahalli Main Road at the North-West campus entry.",
+            facilityId = "fac_main_gate",
+            placeName = "Main Gate & Visitor Entrance",
+            mapX = 0.082f,
+            mapY = 0.125f,
+            drawableName = "campus_photo_main_gate",
+            createdAt = 1400L
+        ),
+        CampusPhotoEntity(
+            id = "photo_admin_block",
+            title = "Administrative Block & Garden",
+            caption = "Front facade of the Administration Block overlooking manicured lawns and Admission & Registrar counters.",
+            facilityId = "fac_admin_office",
+            placeName = "Administration Block (LOC001)",
+            mapX = 0.185f,
+            mapY = 0.148f,
+            drawableName = "campus_photo_admin_block",
+            createdAt = 1300L
+        ),
+        CampusPhotoEntity(
+            id = "photo_aerial_sunset",
+            title = "REVA University Sunset Aerial View",
+            caption = "Golden-hour aerial perspective overlooking the main academic corridor and lush green Yelahanka campus.",
+            facilityId = "fac_engineering",
+            placeName = "School of Engineering & Technology",
+            mapX = 0.175f,
+            mapY = 0.245f,
+            drawableName = "campus_photo_aerial_sunset",
+            createdAt = 1200L
+        ),
+        CampusPhotoEntity(
+            id = "photo_eng_atrium",
+            title = "Engineering Block Grand Atrium",
+            caption = "Iconic multi-level skylit staircase atrium inside the Engineering & Innovation complex.",
+            facilityId = "fac_labs",
+            placeName = "Innovation & Research Laboratories",
+            mapX = 0.175f,
+            mapY = 0.305f,
+            drawableName = "campus_photo_eng_atrium",
+            createdAt = 1100L
+        ),
+        CampusPhotoEntity(
+            id = "photo_cv_raman",
+            title = "Sir C. V. Raman Block",
+            caption = "Aerial courtyard view of Sir C. V. Raman Block housing engineering & science classrooms and labs.",
+            facilityId = "fac_cv_raman_block",
+            placeName = "Sir CV Raman Block (LOC006)",
+            mapX = 0.175f,
+            mapY = 0.368f,
+            drawableName = "campus_photo_cv_raman",
+            createdAt = 1000L
+        ),
+        CampusPhotoEntity(
+            id = "photo_visvesvaraya",
+            title = "Sir M. Visvesvaraya Block",
+            caption = "Front colonnade facade of Sir M. Visvesvaraya Block along the western academic corridor.",
+            facilityId = "fac_visvesvaraya_block",
+            placeName = "Sir M Visvesvaraya Block (LOC010)",
+            mapX = 0.175f,
+            mapY = 0.432f,
+            drawableName = "campus_photo_visvesvaraya",
+            createdAt = 900L
+        ),
+        CampusPhotoEntity(
+            id = "photo_vivekananda_day",
+            title = "Swami Vivekananda Block — Courtyard",
+            caption = "Daytime quadrangle perspective of Swami Vivekananda Block and landscaped student walkway.",
+            facilityId = "fac_vivekananda_block",
+            placeName = "Swami Vivekananda Block (LOC007)",
+            mapX = 0.195f,
+            mapY = 0.562f,
+            drawableName = "campus_photo_vivekananda_day",
+            createdAt = 800L
+        ),
+        CampusPhotoEntity(
+            id = "photo_vivekananda_sunset",
+            title = "Swami Vivekananda Block — Sunset",
+            caption = "Evening view of the Swami Vivekananda Block entrance dome beside the central lawn.",
+            facilityId = "fac_vivekananda_block",
+            placeName = "Swami Vivekananda Block (LOC007)",
+            mapX = 0.175f,
+            mapY = 0.556f,
+            drawableName = "campus_photo_vivekananda_sunset",
+            createdAt = 700L
+        ),
+        CampusPhotoEntity(
+            id = "photo_science_block",
+            title = "Science Block",
+            caption = "School of Applied Sciences porch and classrooms housing Physics, Chemistry, and Life Sciences.",
+            facilityId = "fac_science_block",
+            placeName = "Science Block (LOC009)",
+            mapX = 0.175f,
+            mapY = 0.608f,
+            drawableName = "campus_photo_science_block",
+            createdAt = 600L
+        ),
+        CampusPhotoEntity(
+            id = "photo_central_library",
+            title = "Central Library Dome",
+            caption = "Knowledge Resource Centre and domed reading hall along South-Central Boulevard.",
+            facilityId = "fac_library",
+            placeName = "Central Library (LOC008)",
+            mapX = 0.368f,
+            mapY = 0.752f,
+            drawableName = "campus_photo_central_library",
+            createdAt = 500L
+        ),
+        CampusPhotoEntity(
+            id = "photo_saugandhika",
+            title = "REVA Saugandhika Open Amphitheatre",
+            caption = "Tiered stone open-air amphitheatre for university cultural festivals, orientations, and showcases.",
+            facilityId = "fac_amphitheatre",
+            placeName = "Open Amphitheatre",
+            mapX = 0.362f,
+            mapY = 0.600f,
+            drawableName = "campus_photo_saugandhika",
+            createdAt = 400L
+        ),
+        CampusPhotoEntity(
+            id = "photo_courtyard_panorama",
+            title = "Central Lawn & Academic Panorama",
+            caption = "Lush Central Green Park uniting Saugandhika Plaza with the western academic wings.",
+            facilityId = "fac_central_park",
+            placeName = "Central Green Park",
+            mapX = 0.355f,
+            mapY = 0.340f,
+            drawableName = "campus_photo_courtyard_panorama",
+            createdAt = 300L
+        ),
+        CampusPhotoEntity(
+            id = "photo_campus_aerial",
+            title = "REVA Campus & Sports Oval Aerial",
+            caption = "Full campus aerial showing the Main Gate dome, Engineering wing, and North-East Sports Oval.",
+            facilityId = "fac_sports_ground",
+            placeName = "Sports Ground (Cricket / Football)",
+            mapX = 0.610f,
+            mapY = 0.248f,
+            drawableName = "campus_photo_campus_aerial",
+            createdAt = 200L
+        ),
+        CampusPhotoEntity(
+            id = "photo_business_school",
+            title = "REVA Business School",
+            caption = "Management Studies building entrance hosting MBA, BBA, and executive seminar suites.",
+            facilityId = "fac_management",
+            placeName = "School of Management Studies",
+            mapX = 0.535f,
+            mapY = 0.748f,
+            drawableName = "campus_photo_business_school",
+            createdAt = 100L
         )
     )
 }

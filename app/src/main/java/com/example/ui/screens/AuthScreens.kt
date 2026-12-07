@@ -63,6 +63,7 @@ import com.example.data.i18n.AppLanguage
 import com.example.data.i18n.LocalizedStrings
 import com.example.ui.components.BlueprintHexAccentCanvas
 import com.example.ui.components.RevaGeometricEmblem
+import com.example.ui.components.RevaUniversityLogo
 import com.example.ui.theme.CampusGold
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.RoyalPurple
@@ -136,7 +137,7 @@ private fun WelcomeScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Top Brand Row (TechGo-inspired top-left crest + language switcher)
+        // Top Brand Row (Official REVA University emblem + language switcher)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -184,14 +185,16 @@ private fun WelcomeScreen(
             }
         }
 
-        // Center Hero Title matching TechGo Welcome Layout
+        // Center Hero Title with Official REVA University Logo
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
-                .padding(vertical = 44.dp),
+                .padding(vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            RevaUniversityLogo(size = 112.dp)
+            Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = strings.welcomeTo,
                 style = MaterialTheme.typography.titleSmall,

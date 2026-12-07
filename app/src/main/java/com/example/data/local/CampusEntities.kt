@@ -66,7 +66,46 @@ data class AnnouncementEntity(
     val timeLabel: String,
     val locationName: String,
     val facilityId: String,
-    val isFeatured: Boolean = false
+    val isFeatured: Boolean = false,
+    val posterPath: String? = null,
+    val mapX: Float? = null,
+    val mapY: Float? = null,
+    val isRunningNow: Boolean = false
+)
+
+@Entity(tableName = "construction_zones")
+data class ConstructionZoneEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val description: String,
+    val severity: String = "CAUTION", // BLOCKED, CAUTION, DETOUR
+    val mapX: Float,
+    val mapY: Float,
+    val expectedEndDate: String = "Ongoing",
+    val isActive: Boolean = true
+)
+
+@Entity(tableName = "campus_map_config")
+data class CampusMapConfigEntity(
+    @PrimaryKey val id: String = "default",
+    val customBlueprintPath: String? = null,
+    val blueprintAspectRatio: Float = 1199f / 1312f,
+    val mapTitle: String = "REVA University Campus Blueprint",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "campus_photos")
+data class CampusPhotoEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val caption: String,
+    val facilityId: String,
+    val placeName: String,
+    val mapX: Float,
+    val mapY: Float,
+    val drawableName: String? = null,
+    val imagePath: String? = null,
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "bookmarks", primaryKeys = ["facilityId", "userEmail"])
