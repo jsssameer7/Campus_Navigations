@@ -581,6 +581,7 @@ fun RevaCampusAppRoot(
                         MainTab.DISCOVER -> DiscoverScreen(
                             strings = strings,
                             currentLanguage = language,
+                            isAdmin = activeSession.isAdmin,
                             initialTab = discoverInitialTab,
                             selectedCategory = discoverCategoryFilter,
                             facilities = facilities,
@@ -599,7 +600,8 @@ fun RevaCampusAppRoot(
                             onLocateOnMap = viewModel::openFacilityOnMap,
                             onRouteToFacility = { viewModel.routeToFacility(it) },
                             onLocateEventOnMap = viewModel::openEventOnMap,
-                            onRouteToEvent = viewModel::routeToEvent
+                            onRouteToEvent = viewModel::routeToEvent,
+                            onSaveEventWithPoster = viewModel::saveAnnouncementWithPoster
                         )
 
                         MainTab.FAQ -> FaqAssistantScreen(

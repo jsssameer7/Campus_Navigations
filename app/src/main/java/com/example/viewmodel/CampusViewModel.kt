@@ -198,6 +198,11 @@ class CampusViewModel(
     private val _hasLoadedMapConfigFromCloud = MutableStateFlow(false)
     private val _cloudBookmarks = MutableStateFlow<Set<String>?>(null)
     private val _cloudSearchHistory = MutableStateFlow<List<String>?>(null)
+    private val _pendingAnnouncements = MutableStateFlow<Map<String, AnnouncementEntity>>(emptyMap())
+    private val _deletedAnnouncementIds = MutableStateFlow<Set<String>>(emptySet())
+    private val _pendingCampusPhotos = MutableStateFlow<Map<String, CampusPhotoEntity>>(emptyMap())
+    private val _deletedCampusPhotoIds = MutableStateFlow<Set<String>>(emptySet())
+    private val _pendingMapConfig = MutableStateFlow<CampusMapConfigEntity?>(null)
 
     val facilities: StateFlow<List<FacilityEntity>> = combine(
         repository.facilities,
@@ -279,32 +284,61 @@ class CampusViewModel(
 
     val announcements: StateFlow<List<AnnouncementEntity>> = combine(
         repository.announcements,
-        _cloudAnnouncements
-    ) { local, cloud ->
+        _cloudAnnouncements,
+        _pendingAnnouncements,
+        _deletedAnnouncementIds
+    ) { local, cloud, pending, deletedIds ->
+        val seedIds = CampusSeedData.announcements.map { it.id }.toSet()
+        val localById = local.associateBy { it.id }
+        val merged = linkedMapOf<String, AnnouncementEntity>()
         if (cloud == null) {
-            local
+            local.forEach { if (!deletedIds.contains(it.id)) merged[it.id] = it }
         } else {
             val cloudMap = cloud.associateBy { it.id }
-            val merged = linkedMapOf<String, AnnouncementEntity>()
             CampusSeedData.announcements.forEach { seed ->
                 val override = cloudMap[seed.id]
                 if (override == null) {
-                    merged[seed.id] = seed
-                } else if (!override.deleted) {
-                    merged[seed.id] = override.toRoomEntity()
+                    if (!deletedIds.contains(seed.id)) merged[seed.id] = seed
+                } else if (!override.deleted && !deletedIds.contains(seed.id)) {
+                    val roomEntity = override.toRoomEntity()
+                    val wasEdited = override.updatedAt != null && override.createdAt != null &&
+                        override.updatedAt.toDate().time > override.createdAt.toDate().time + 2_000L
+                    merged[seed.id] = if (wasEdited) roomEntity else roomEntity.copy(createdAt = 0L)
                 }
             }
             cloud.forEach { c ->
-                if (!c.deleted && c.id.isNotBlank()) {
-                    merged[c.id] = c.toRoomEntity()
+                if (!c.deleted && c.id.isNotBlank() && !deletedIds.contains(c.id) && c.id !in seedIds) {
+                    val roomEntity = c.toRoomEntity()
+                    val localFallback = localById[c.id]
+                    val resolvedPoster = if (roomEntity.posterPath == null && localFallback?.posterPath != null && !localFallback.posterPath.startsWith("base64:")) {
+                        localFallback.posterPath
+                    } else {
+                        roomEntity.posterPath
+                    }
+                    val resolvedCreatedAt = if (roomEntity.createdAt > 0L) roomEntity.createdAt else (localFallback?.createdAt ?: 0L)
+                    merged[c.id] = roomEntity.copy(
+                        posterPath = resolvedPoster,
+                        createdAt = resolvedCreatedAt
+                    )
                 }
             }
-            merged.values.sortedWith(
-                compareByDescending<AnnouncementEntity> { it.isRunningNow }
-                    .thenByDescending { it.isFeatured }
-                    .thenByDescending { it.id }
-            )
+            local.forEach { loc ->
+                if (loc.id !in seedIds && cloudMap[loc.id] == null && !deletedIds.contains(loc.id)) {
+                    merged[loc.id] = loc
+                }
+            }
         }
+        pending.forEach { (id, pendingAnn) ->
+            if (!deletedIds.contains(id)) {
+                merged[id] = pendingAnn
+            }
+        }
+        merged.values.sortedWith(
+            compareByDescending<AnnouncementEntity> { it.createdAt }
+                .thenByDescending { it.isRunningNow }
+                .thenByDescending { it.isFeatured }
+                .thenByDescending { it.id }
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val constructionZones: StateFlow<List<ConstructionZoneEntity>> = combine(
@@ -336,39 +370,81 @@ class CampusViewModel(
     val mapConfig: StateFlow<CampusMapConfigEntity> = combine(
         repository.mapConfig,
         _cloudMapConfig,
-        _hasLoadedMapConfigFromCloud
-    ) { local, cloud, hasLoaded ->
-        if (hasLoaded) {
-            cloud?.toRoomEntity() ?: CampusMapConfigEntity()
-        } else {
-            local ?: CampusMapConfigEntity()
+        _hasLoadedMapConfigFromCloud,
+        _pendingMapConfig
+    ) { local, cloud, hasLoaded, pending ->
+        when {
+            pending != null -> pending
+            hasLoaded -> {
+                val cloudEntity = cloud?.toRoomEntity()
+                when {
+                    cloudEntity == null -> local ?: CampusMapConfigEntity()
+                    cloudEntity.customBlueprintPath == null &&
+                        local?.customBlueprintPath != null &&
+                        !local.customBlueprintPath.startsWith("base64:") ->
+                        cloudEntity.copy(
+                            customBlueprintPath = local.customBlueprintPath,
+                            blueprintAspectRatio = local.blueprintAspectRatio
+                        )
+                    else -> cloudEntity
+                }
+            }
+            else -> local ?: CampusMapConfigEntity()
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CampusMapConfigEntity())
 
     val campusPhotos: StateFlow<List<CampusPhotoEntity>> = combine(
         repository.campusPhotos,
-        _cloudCampusPhotos
-    ) { local, cloud ->
+        _cloudCampusPhotos,
+        _pendingCampusPhotos,
+        _deletedCampusPhotoIds
+    ) { local, cloud, pending, deletedIds ->
+        val seedIds = CampusSeedData.campusPhotos.map { it.id }.toSet()
+        val localById = local.associateBy { it.id }
+        val merged = linkedMapOf<String, CampusPhotoEntity>()
         if (cloud == null) {
-            local
+            local.forEach { if (!deletedIds.contains(it.id)) merged[it.id] = it }
         } else {
             val cloudMap = cloud.associateBy { it.id }
-            val merged = linkedMapOf<String, CampusPhotoEntity>()
             CampusSeedData.campusPhotos.forEach { seed ->
                 val override = cloudMap[seed.id]
                 if (override == null) {
-                    merged[seed.id] = seed
-                } else if (!override.deleted) {
-                    merged[seed.id] = override.toRoomEntity()
+                    if (!deletedIds.contains(seed.id)) merged[seed.id] = seed
+                } else if (!override.deleted && !deletedIds.contains(seed.id)) {
+                    val roomEntity = override.toRoomEntity()
+                    val localFallback = localById[seed.id]
+                    val resolvedImage = roomEntity.imagePath ?: localFallback?.imagePath
+                    merged[seed.id] = roomEntity.copy(imagePath = resolvedImage)
                 }
             }
             cloud.forEach { c ->
-                if (!c.deleted && c.id.isNotBlank()) {
-                    merged[c.id] = c.toRoomEntity()
+                if (!c.deleted && c.id.isNotBlank() && !deletedIds.contains(c.id) && c.id !in seedIds) {
+                    val roomEntity = c.toRoomEntity()
+                    val localFallback = localById[c.id]
+                    val resolvedImage = if (roomEntity.imagePath == null && localFallback?.imagePath != null) {
+                        localFallback.imagePath
+                    } else {
+                        roomEntity.imagePath
+                    }
+                    val resolvedCreatedAt = if (roomEntity.createdAt > 0L) roomEntity.createdAt else (localFallback?.createdAt ?: 0L)
+                    merged[c.id] = roomEntity.copy(
+                        imagePath = resolvedImage,
+                        createdAt = resolvedCreatedAt
+                    )
                 }
             }
-            merged.values.sortedWith(compareByDescending<CampusPhotoEntity> { it.createdAt }.thenBy { it.title })
+            local.forEach { loc ->
+                if (loc.id !in seedIds && cloudMap[loc.id] == null && !deletedIds.contains(loc.id)) {
+                    merged[loc.id] = loc
+                }
+            }
         }
+        pending.forEach { (id, pendingPhoto) ->
+            if (!deletedIds.contains(id)) {
+                merged[id] = pendingPhoto
+            }
+        }
+        merged.values.sortedWith(compareByDescending<CampusPhotoEntity> { it.createdAt }.thenBy { it.title })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val users: StateFlow<List<LocalUserEntity>> = _session
@@ -605,9 +681,30 @@ class CampusViewModel(
                 }
                 .collect { list ->
                     _cloudAnnouncements.value = list
+                    val syncedWithTimestampIds = list
+                        .filter { it.deleted || it.updatedAt != null || it.createdAt != null }
+                        .map { it.id }
+                        .toSet()
+                    val deletedCloudIds = list.filter { it.deleted }.map { it.id }.toSet()
+                    _pendingAnnouncements.update { pending -> pending - syncedWithTimestampIds }
+                    _deletedAnnouncementIds.update { deleted -> deleted - deletedCloudIds }
+                    val existingById = announcements.value.associateBy { it.id }
                     withContext(Dispatchers.IO) {
-                        list.filter { !it.deleted && it.id.isNotBlank() }
-                            .forEach { repository.upsertAnnouncement(it.toRoomEntity()) }
+                        list.filter { !it.deleted && it.id.isNotBlank() && !_deletedAnnouncementIds.value.contains(it.id) }
+                            .forEach { cloudItem ->
+                                val mapped = cloudItem.toRoomEntity()
+                                val fallbackCreatedAt = _pendingAnnouncements.value[cloudItem.id]?.createdAt
+                                    ?: existingById[cloudItem.id]?.createdAt
+                                    ?: 0L
+                                val mergedEntity = if (mapped.createdAt == 0L && fallbackCreatedAt > 0L) {
+                                    mapped.copy(createdAt = fallbackCreatedAt)
+                                } else {
+                                    mapped
+                                }
+                                repository.upsertAnnouncement(mergedEntity)
+                            }
+                        list.filter { it.deleted && it.id.isNotBlank() }
+                            .forEach { repository.deleteAnnouncement(it.id) }
                     }
                 }
         }
@@ -635,9 +732,28 @@ class CampusViewModel(
                 }
                 .collect { list ->
                     _cloudCampusPhotos.value = list
+                    val syncedWithTimestampIds = list
+                        .filter { it.deleted || it.updatedAt != null || it.createdAt != null }
+                        .map { it.id }
+                        .toSet()
+                    val deletedCloudIds = list.filter { it.deleted }.map { it.id }.toSet()
+                    _pendingCampusPhotos.update { pending -> pending - syncedWithTimestampIds }
+                    _deletedCampusPhotoIds.update { deleted -> deleted - deletedCloudIds }
+                    val existingById = campusPhotos.value.associateBy { it.id }
                     withContext(Dispatchers.IO) {
-                        list.filter { !it.deleted && it.id.isNotBlank() }
-                            .forEach { repository.upsertCampusPhoto(it.toRoomEntity()) }
+                        list.filter { !it.deleted && it.id.isNotBlank() && !_deletedCampusPhotoIds.value.contains(it.id) }
+                            .forEach { cloudItem ->
+                                val mapped = cloudItem.toRoomEntity()
+                                val existing = existingById[cloudItem.id]
+                                val fallbackImage = _pendingCampusPhotos.value[cloudItem.id]?.imagePath ?: existing?.imagePath
+                                repository.upsertCampusPhoto(
+                                    mapped.copy(
+                                        imagePath = mapped.imagePath ?: fallbackImage
+                                    )
+                                )
+                            }
+                        list.filter { it.deleted && it.id.isNotBlank() }
+                            .forEach { repository.deleteCampusPhoto(it.id) }
                     }
                 }
         }
@@ -652,6 +768,9 @@ class CampusViewModel(
                     _cloudMapConfig.value = cfg
                     _hasLoadedMapConfigFromCloud.value = true
                     if (cfg != null) {
+                        if (cfg.updatedAt != null || cfg.createdAt != null) {
+                            _pendingMapConfig.value = null
+                        }
                         withContext(Dispatchers.IO) {
                             repository.upsertMapConfig(cfg.toRoomEntity())
                         }
@@ -1275,20 +1394,39 @@ class CampusViewModel(
             if (pickedPosterUri != null && savedPoster == null) {
                 showToast("Could not process selected poster image. Saving notice with venue view.")
             }
-            val finalEntity = announcement.copy(posterPath = savedPoster)
+            val now = System.currentTimeMillis()
+            val finalEntity = announcement.copy(
+                posterPath = savedPoster,
+                isFeatured = true,
+                createdAt = announcement.createdAt.takeIf { it > 0L } ?: now
+            )
+            _deletedAnnouncementIds.update { it - finalEntity.id }
+            _pendingAnnouncements.update { it + (finalEntity.id to finalEntity) }
+            withContext(Dispatchers.IO) {
+                repository.upsertAnnouncement(finalEntity)
+            }
             cloudRepository.upsertAnnouncement(finalEntity, savedPoster)
                 .onSuccess {
-                    repository.upsertAnnouncement(finalEntity)
-                    showToast("Synced Notice Board event to all devices: ${finalEntity.title}")
+                    if (_cloudAnnouncements.value?.any { it.id == finalEntity.id } == true) {
+                        _pendingAnnouncements.update { it - finalEntity.id }
+                    }
+                    showToast("Event post published to Home & Event Dashboard: ${finalEntity.title}")
                 }
-                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
+                .onFailure { err ->
+                    showToast("Saved on this device; cloud sync warning: ${unwrapFirestoreMessage(err)}")
+                }
         }
     }
 
     fun deleteAnnouncement(id: String) {
         if (!requireAdmin()) return
         val existing = announcements.value.firstOrNull { it.id == id }
+        _deletedAnnouncementIds.update { it + id }
+        _pendingAnnouncements.update { it - id }
         viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                repository.deleteAnnouncement(id)
+            }
             cloudRepository.deleteAnnouncement(id, existing)
                 .onSuccess {
                     if (existing?.posterPath != null) {
@@ -1296,7 +1434,6 @@ class CampusViewModel(
                             MediaStorageHelper.deleteFileIfExists(existing.posterPath)
                         }
                     }
-                    repository.deleteAnnouncement(id)
                     showToast("Notice deleted across all devices")
                 }
                 .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
@@ -1358,12 +1495,20 @@ class CampusViewModel(
                     updatedAt = System.currentTimeMillis()
                 )
             }
+            _pendingMapConfig.value = updated
+            withContext(Dispatchers.IO) {
+                repository.upsertMapConfig(updated)
+            }
             cloudRepository.upsertMapConfig(updated, updated.customBlueprintPath)
                 .onSuccess {
-                    repository.upsertMapConfig(updated)
+                    if (_cloudMapConfig.value != null) {
+                        _pendingMapConfig.value = null
+                    }
                     showToast("Upgraded campus map synced across all devices!")
                 }
-                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
+                .onFailure { err ->
+                    showToast("Saved map on this device; cloud sync warning: ${unwrapFirestoreMessage(err)}")
+                }
         }
     }
 
@@ -1372,15 +1517,19 @@ class CampusViewModel(
         viewModelScope.launch {
             val current = mapConfig.value
             val defaultConfig = CampusMapConfigEntity()
+            _pendingMapConfig.value = defaultConfig
+            withContext(Dispatchers.IO) {
+                MediaStorageHelper.deleteFileIfExists(current.customBlueprintPath)
+                repository.upsertMapConfig(defaultConfig)
+            }
             cloudRepository.upsertMapConfig(defaultConfig, null)
                 .onSuccess {
-                    withContext(Dispatchers.IO) {
-                        MediaStorageHelper.deleteFileIfExists(current.customBlueprintPath)
-                    }
-                    repository.upsertMapConfig(defaultConfig)
+                    _pendingMapConfig.value = null
                     showToast("Restored default REVA University Campus Blueprint on all devices")
                 }
-                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
+                .onFailure { err ->
+                    showToast("Restored default map locally; cloud sync warning: ${unwrapFirestoreMessage(err)}")
+                }
         }
     }
 
@@ -1394,24 +1543,46 @@ class CampusViewModel(
             } else {
                 photo.imagePath
             }
+            if (pickedImageUri != null && savedPath == null) {
+                showToast("Could not read selected image file. Please try another photo.")
+                return@launch
+            }
             if (savedPath == null && photo.drawableName == null) {
                 showToast("Please select a campus photo image.")
                 return@launch
             }
-            val finalPhoto = photo.copy(imagePath = savedPath)
+            val now = System.currentTimeMillis()
+            val finalPhoto = photo.copy(
+                imagePath = savedPath,
+                createdAt = photo.createdAt.takeIf { it > 0L } ?: now
+            )
+            _deletedCampusPhotoIds.update { it - finalPhoto.id }
+            _pendingCampusPhotos.update { it + (finalPhoto.id to finalPhoto) }
+            withContext(Dispatchers.IO) {
+                repository.upsertCampusPhoto(finalPhoto)
+            }
             cloudRepository.upsertCampusPhoto(finalPhoto, savedPath)
                 .onSuccess {
-                    repository.upsertCampusPhoto(finalPhoto)
+                    if (_cloudCampusPhotos.value?.any { it.id == finalPhoto.id } == true) {
+                        _pendingCampusPhotos.update { it - finalPhoto.id }
+                    }
                     showToast("Synced campus photo to all devices: ${finalPhoto.title}")
                 }
-                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
+                .onFailure { err ->
+                    showToast("Saved photo on this device; cloud sync warning: ${unwrapFirestoreMessage(err)}")
+                }
         }
     }
 
     fun deleteCampusPhoto(id: String) {
         if (!requireAdmin()) return
         val existing = campusPhotos.value.firstOrNull { it.id == id }
+        _deletedCampusPhotoIds.update { it + id }
+        _pendingCampusPhotos.update { it - id }
         viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                repository.deleteCampusPhoto(id)
+            }
             cloudRepository.deleteCampusPhoto(id, existing)
                 .onSuccess {
                     if (existing?.imagePath != null) {
@@ -1419,7 +1590,6 @@ class CampusViewModel(
                             MediaStorageHelper.deleteFileIfExists(existing.imagePath)
                         }
                     }
-                    repository.deleteCampusPhoto(id)
                     showToast("Campus photo deleted across all devices")
                 }
                 .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }

@@ -87,6 +87,7 @@ import com.example.data.local.FacilityEntity
 import com.example.data.local.FaqEntity
 import com.example.data.local.LocalUserEntity
 import com.example.ui.components.CampusPhotoImage
+import com.example.ui.components.EventPosterImage
 import com.example.ui.theme.AlertCoral
 import com.example.ui.theme.CampusGold
 import com.example.ui.theme.NavyPrimary
@@ -334,63 +335,94 @@ fun AdminDashboardScreen(
                     }
                 }
 
-                2 -> items(announcements, key = { it.id }) { ann ->
-                    val posterFile = remember(ann.posterPath) {
-                        com.example.data.media.MediaStorageHelper.decodeImageModel(ann.posterPath)
-                    }
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                2 -> {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = RoyalPurple.copy(alpha = 0.12f),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            if (posterFile != null) {
-                                AsyncImage(
-                                    model = posterFile,
-                                    contentDescription = "Poster thumbnail",
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Event Dashboard • ${announcements.size} Posts",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NavyPrimary
+                                    )
+                                    Text(
+                                        text = "New posts publish immediately to Home, Notice Board & Campus Map.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        editingAnnouncement = null
+                                        showAnnouncementEditor = true
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.testTag("admin_add_event_btn")
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Add Event", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                    items(announcements, key = { it.id }) { ann ->
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                EventPosterImage(
+                                    posterPath = ann.posterPath,
+                                    facilityId = ann.facilityId,
+                                    category = ann.category,
+                                    contentDescription = "Poster thumbnail for ${ann.title}",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .size(56.dp)
                                         .clip(RoundedCornerShape(12.dp))
                                 )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(RoyalPurple.copy(alpha = 0.12f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.Event, contentDescription = null, tint = RoyalPurple)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (ann.isRunningNow) {
+                                        Text(
+                                            text = "RUNNING NOW ON MAP",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ParkGreen,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Text(ann.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${ann.category} • ${ann.locationName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                if (ann.isRunningNow) {
-                                    Text(
-                                        text = "RUNNING NOW ON MAP",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ParkGreen,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                IconButton(onClick = {
+                                    editingAnnouncement = ann
+                                    showAnnouncementEditor = true
+                                }) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = "Edit event", tint = NavyPrimary)
                                 }
-                                Text(ann.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${ann.category} • ${ann.locationName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            IconButton(onClick = {
-                                editingAnnouncement = ann
-                                showAnnouncementEditor = true
-                            }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Edit event", tint = NavyPrimary)
-                            }
-                            IconButton(onClick = { onDeleteAnnouncement(ann.id) }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Delete event", tint = AlertCoral)
+                                IconButton(onClick = { onDeleteAnnouncement(ann.id) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete event", tint = AlertCoral)
+                                }
                             }
                         }
                     }
@@ -953,9 +985,7 @@ private fun AnnouncementEditorDialog(
 
                 // Admin-Only Event Poster Upload
                 Text("Event Poster (Admin Upload)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = NavyPrimary)
-                val existingFile = remember(existingPosterPath) {
-                    com.example.data.media.MediaStorageHelper.decodeImageModel(existingPosterPath)
-                }
+                val existingFile = com.example.ui.components.rememberResolvedImageModel(existingPosterPath)
                 if (pickedPosterUri != null || existingFile != null) {
                     Box(
                         modifier = Modifier
@@ -1053,18 +1083,19 @@ private fun AnnouncementEditorDialog(
                         AnnouncementEntity(
                             id = initial?.id ?: "ann_${UUID.randomUUID().toString().take(8)}",
                             title = title.trim(),
-                            category = category.trim().ifEmpty { "Campus Event" },
+                            category = category.trim().ifEmpty { CampusEventCategories.CAMPUS_EVENTS },
                             summary = summary.trim(),
                             details = details.trim().ifEmpty { summary.trim() },
                             dateLabel = dateLabel.trim().ifEmpty { if (isRunningNow) "Today • Live" else "Upcoming" },
                             timeLabel = time.trim(),
                             locationName = location.trim().ifEmpty { "REVA Campus" },
                             facilityId = selectedFacilityId,
-                            isFeatured = initial?.isFeatured ?: isRunningNow,
+                            isFeatured = initial?.isFeatured ?: true,
                             posterPath = existingPosterPath,
                             mapX = mapX,
                             mapY = mapY,
-                            isRunningNow = isRunningNow
+                            isRunningNow = isRunningNow,
+                            createdAt = initial?.createdAt?.takeIf { it > 0L } ?: System.currentTimeMillis()
                         ),
                         pickedPosterUri
                     )

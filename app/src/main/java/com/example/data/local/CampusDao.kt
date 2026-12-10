@@ -55,7 +55,7 @@ interface CampusDao {
     suspend fun deleteFaq(id: String)
 
     // Announcements & Notice Board Events
-    @Query("SELECT * FROM announcements ORDER BY isRunningNow DESC, isFeatured DESC, id DESC")
+    @Query("SELECT * FROM announcements ORDER BY createdAt DESC, isRunningNow DESC, isFeatured DESC, id DESC")
     fun observeAnnouncements(): Flow<List<AnnouncementEntity>>
 
     @Query("SELECT id FROM announcements")

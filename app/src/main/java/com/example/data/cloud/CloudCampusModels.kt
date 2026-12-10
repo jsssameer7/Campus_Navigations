@@ -191,7 +191,8 @@ data class CloudAnnouncement(
         posterPath = posterBase64?.takeIf { it.isNotBlank() }?.let { "$DATA_BASE64_PREFIX$it" },
         mapX = mapX?.toFloat()?.coerceIn(0f, 1f),
         mapY = mapY?.toFloat()?.coerceIn(0f, 1f),
-        isRunningNow = runningNow
+        isRunningNow = runningNow,
+        createdAt = updatedAt?.toDate()?.time ?: createdAt?.toDate()?.time ?: 0L
     )
 }
 

@@ -70,7 +70,8 @@ data class AnnouncementEntity(
     val posterPath: String? = null,
     val mapX: Float? = null,
     val mapY: Float? = null,
-    val isRunningNow: Boolean = false
+    val isRunningNow: Boolean = false,
+    val createdAt: Long = 0L
 )
 
 @Entity(tableName = "construction_zones")

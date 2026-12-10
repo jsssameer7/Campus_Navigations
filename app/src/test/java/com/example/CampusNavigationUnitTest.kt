@@ -204,4 +204,55 @@ class CampusNavigationUnitTest {
             com.example.data.cloud.CloudMappers.sanitizeId("doc with spaces")
         )
     }
+
+    @Test
+    fun `newly posted UUID events sort above baseline seed announcements regardless of running status`() {
+        val now = 1_765_000_000_000L
+        val uuidEvent = com.example.data.cloud.CloudAnnouncement(
+            id = "ann_01a2b3c4",
+            title = "Tech Expo 2026",
+            category = "Campus Events",
+            runningNow = false,
+            featured = true,
+            createdAt = com.google.firebase.Timestamp(java.util.Date(now))
+        ).toRoomEntity()
+
+        assertEquals(now, uuidEvent.createdAt)
+
+        val combined = CampusSeedData.announcements + uuidEvent
+        val sorted = combined.sortedWith(
+            compareByDescending<com.example.data.local.AnnouncementEntity> { it.createdAt }
+                .thenByDescending { it.isRunningNow }
+                .thenByDescending { it.isFeatured }
+                .thenByDescending { it.id }
+        )
+
+        assertEquals("ann_01a2b3c4", sorted.first().id)
+    }
+
+    @Test
+    fun `uploaded base64 media maps cleanly across events, campus photos, and blueprint config`() {
+        val photo = com.example.data.cloud.CloudCampusPhoto(
+            id = "photo_new_1",
+            title = "New Science Wing",
+            placeName = "Science Block",
+            facilityId = "fac_science_block",
+            imageBase64 = "QUJDRA=="
+        ).toRoomEntity()
+        assertEquals("${com.example.data.cloud.DATA_BASE64_PREFIX}QUJDRA==", photo.imagePath)
+        assertTrue(com.example.data.media.MediaStorageHelper.hasCustomImage(photo.imagePath))
+
+        val mapCfg = com.example.data.cloud.CloudCampusMapConfig(
+            id = "default",
+            customBlueprintBase64 = "WVlZWQ==",
+            blueprintAspectRatio = 1.25,
+            mapTitle = "Upgraded Map"
+        ).toRoomEntity()
+        assertEquals("${com.example.data.cloud.DATA_BASE64_PREFIX}WVlZWQ==", mapCfg.customBlueprintPath)
+        assertTrue(com.example.data.media.MediaStorageHelper.hasCustomImage(mapCfg.customBlueprintPath))
+
+        assertTrue(!com.example.data.media.MediaStorageHelper.hasCustomImage(null))
+        assertTrue(!com.example.data.media.MediaStorageHelper.hasCustomImage("   "))
+        assertTrue(com.example.data.media.MediaStorageHelper.hasCustomImage("content://media/picker/0/123"))
+    }
 }

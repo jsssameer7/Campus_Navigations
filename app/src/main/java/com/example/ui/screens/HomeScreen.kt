@@ -2,12 +2,8 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +30,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -52,8 +47,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,7 +55,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,7 +75,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.data.i18n.LocalizedStrings
 import com.example.data.local.AnnouncementEntity
 import com.example.data.local.CampusCategories
@@ -98,6 +89,7 @@ import com.example.data.location.LiveLocationState
 import com.example.ui.components.CampusBlueprintImage
 import com.example.ui.components.CampusPhotoImage
 import com.example.ui.components.CategoryBadgePill
+import com.example.ui.components.EventPostComposerDialog
 import com.example.ui.components.EventPosterImage
 import com.example.ui.components.InstagramCampusPostCard
 import com.example.ui.components.SampleDataBanner
@@ -111,7 +103,6 @@ import com.example.ui.theme.ParkGreen
 import com.example.ui.theme.RoyalPurple
 import com.example.viewmodel.ActiveSession
 import kotlinx.coroutines.delay
-import java.util.UUID
 
 @Composable
 fun HomeScreen(
@@ -633,7 +624,94 @@ fun HomeScreen(
             }
         }
 
-        // 5. Popular Campus Locations Carousel
+        // 5. Campus Event Instagram-Style Photo Feed & Notice Board Filters
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Campus Events & Photo Feed",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Sports, Hackathons, Culture, College, Campus & Brand posts",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (session.isAdmin) {
+                            OutlinedButton(
+                                onClick = { showHomePhotoPostDialog = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, RoyalPurple),
+                                modifier = Modifier.testTag("home_upload_event_photo_btn")
+                            ) {
+                                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, tint = RoyalPurple, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Post Event", style = MaterialTheme.typography.labelSmall, color = RoyalPurple, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        TextButton(onClick = onOpenNoticeBoard) {
+                            Text("Notice Board", color = RoyalPurple, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(CampusEventCategories.filterChips) { filter ->
+                        FilterChip(
+                            selected = eventFilter == filter,
+                            onClick = { eventFilter = filter },
+                            label = { Text(filter) },
+                            modifier = Modifier.testTag("home_event_filter_$filter")
+                        )
+                    }
+                }
+            }
+        }
+
+        if (filteredAnnouncements.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.Event, contentDescription = null, tint = RoyalPurple, modifier = Modifier.size(32.dp))
+                        Text("No event posts in \"$eventFilter\"", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        } else {
+            items(filteredAnnouncements, key = { it.id }) { event ->
+                InstagramCampusPostCard(
+                    event = event,
+                    isBookmarked = bookmarkedIds.contains(event.facilityId),
+                    navigateLabel = strings.navigateHere,
+                    onOpenDetail = { onOpenAnnouncement(event) },
+                    onLocateOnMap = { onLocateEventOnMap(event) },
+                    onRouteHere = { onRouteToEvent(event) },
+                    onToggleBookmark = { onToggleBookmark(event.facilityId) },
+                    modifier = Modifier.testTag("announcement_card_${event.id}")
+                )
+            }
+        }
+
+        // 6. Popular Campus Locations Carousel
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -728,7 +806,7 @@ fun HomeScreen(
             }
         }
 
-        // 5b. Real REVA Campus Landmarks & Tagged Places Gallery
+        // 6b. Real REVA Campus Landmarks & Tagged Places Gallery
         if (campusPhotos.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -865,93 +943,6 @@ fun HomeScreen(
             }
         }
 
-        // 6. Campus Event Instagram-Style Photo Feed & Notice Board Filters
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Campus Events & Photo Feed",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Sports, Hackathons, Culture, College, Campus & Brand posts",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (session.isAdmin) {
-                            OutlinedButton(
-                                onClick = { showHomePhotoPostDialog = true },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, RoyalPurple),
-                                modifier = Modifier.testTag("home_upload_event_photo_btn")
-                            ) {
-                                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, tint = RoyalPurple, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Post Photo", style = MaterialTheme.typography.labelSmall, color = RoyalPurple, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        TextButton(onClick = onOpenNoticeBoard) {
-                            Text("Notice Board", color = RoyalPurple, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(CampusEventCategories.filterChips) { filter ->
-                        FilterChip(
-                            selected = eventFilter == filter,
-                            onClick = { eventFilter = filter },
-                            label = { Text(filter) },
-                            modifier = Modifier.testTag("home_event_filter_$filter")
-                        )
-                    }
-                }
-            }
-        }
-
-        if (filteredAnnouncements.isEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.Rounded.Event, contentDescription = null, tint = RoyalPurple, modifier = Modifier.size(32.dp))
-                        Text("No event posts in \"$eventFilter\"", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        } else {
-            items(filteredAnnouncements, key = { it.id }) { event ->
-                InstagramCampusPostCard(
-                    event = event,
-                    isBookmarked = bookmarkedIds.contains(event.facilityId),
-                    navigateLabel = strings.navigateHere,
-                    onOpenDetail = { onOpenAnnouncement(event) },
-                    onLocateOnMap = { onLocateEventOnMap(event) },
-                    onRouteHere = { onRouteToEvent(event) },
-                    onToggleBookmark = { onToggleBookmark(event.facilityId) },
-                    modifier = Modifier.testTag("announcement_card_${event.id}")
-                )
-            }
-        }
-
         // Sample Data Attribution Footer
         item {
             SampleDataBanner(text = strings.sampleDataNotice)
@@ -1043,10 +1034,11 @@ fun HomeScreen(
     }
 
     if (showHomePhotoPostDialog && session.isAdmin) {
-        HomeEventPhotoPostDialog(
+        EventPostComposerDialog(
             facilities = facilities,
             onDismiss = { showHomePhotoPostDialog = false },
             onPost = { ann, pickedUri ->
+                eventFilter = CampusEventCategories.ALL
                 onSaveEventWithPoster(ann, pickedUri)
                 showHomePhotoPostDialog = false
             }
@@ -1106,171 +1098,4 @@ fun HomeScreen(
             }
         )
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun HomeEventPhotoPostDialog(
-    facilities: List<FacilityEntity>,
-    onDismiss: () -> Unit,
-    onPost: (AnnouncementEntity, Uri?) -> Unit
-) {
-    var title by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(CampusEventCategories.CAMPUS_EVENTS) }
-    var summary by remember { mutableStateOf("") }
-    var timeLabel by remember { mutableStateOf("Today • 10:00 AM – 4:00 PM") }
-    var isRunningNow by remember { mutableStateOf(true) }
-    var selectedFacility by remember {
-        mutableStateOf(facilities.firstOrNull { it.id == "fac_amphitheatre" } ?: facilities.firstOrNull())
-    }
-    var venueExpanded by remember { mutableStateOf(false) }
-    var pickedUri by remember { mutableStateOf<Uri?>(null) }
-    var err by remember { mutableStateOf<String?>(null) }
-
-    val photoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) pickedUri = uri
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Upload & Showcase Event Photo") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(150.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
-                        .clickable {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (pickedUri != null) {
-                        AsyncImage(
-                            model = pickedUri,
-                            contentDescription = "Selected event photo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, tint = RoyalPurple, modifier = Modifier.size(34.dp))
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text("Tap to choose Event Photo / Poster", style = MaterialTheme.typography.labelMedium, color = NavyPrimary)
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Event Name*") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("Event Filter Category*", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = NavyPrimary)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    CampusEventCategories.adminEventCategories.forEach { cat ->
-                        FilterChip(
-                            selected = category == cat,
-                            onClick = { category = cat },
-                            label = { Text(cat, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = summary,
-                    onValueChange = { summary = it },
-                    label = { Text("Event Highlights*") },
-                    maxLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = timeLabel,
-                    onValueChange = { timeLabel = it },
-                    label = { Text("Schedule / Timing") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Box {
-                    OutlinedButton(
-                        onClick = { venueExpanded = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            text = "Map Location: ${selectedFacility?.name ?: "REVA Campus"}",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
-                    }
-                    DropdownMenu(expanded = venueExpanded, onDismissRequest = { venueExpanded = false }) {
-                        facilities.forEach { fac ->
-                            DropdownMenuItem(
-                                text = { Text(fac.name) },
-                                onClick = {
-                                    selectedFacility = fac
-                                    venueExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Show as Running Now on Map", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                    Switch(checked = isRunningNow, onCheckedChange = { isRunningNow = it })
-                }
-                if (err != null) {
-                    Text(err!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (title.isBlank() || summary.isBlank()) {
-                    err = "Enter an event title and highlights."
-                } else {
-                    val fac = selectedFacility
-                    onPost(
-                        AnnouncementEntity(
-                            id = "ann_${UUID.randomUUID().toString().take(8)}",
-                            title = title.trim(),
-                            category = category,
-                            summary = summary.trim(),
-                            details = summary.trim(),
-                            dateLabel = if (isRunningNow) "Today • Live" else "Upcoming",
-                            timeLabel = timeLabel.trim(),
-                            locationName = fac?.name ?: "REVA Campus",
-                            facilityId = fac?.id ?: "fac_amphitheatre",
-                            isFeatured = true,
-                            mapX = fac?.mapX ?: 0.362f,
-                            mapY = fac?.mapY ?: 0.600f,
-                            isRunningNow = isRunningNow
-                        ),
-                        pickedUri
-                    )
-                }
-            }) { Text("Post to Home") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
 }

@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -73,6 +75,8 @@ import com.example.ui.theme.CampusGold
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.ParkGreen
 import com.example.ui.theme.RoyalPurple
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -387,21 +391,52 @@ fun CategoryBadgePill(
 }
 
 @Composable
+fun rememberResolvedImageModel(path: String?): Any? {
+    val context = LocalContext.current
+    val fastModel = remember(path) {
+        com.example.data.media.MediaStorageHelper.peekCachedImageModel(context, path)
+    }
+    val resolved by produceState<Any?>(initialValue = fastModel, key1 = path) {
+        value = if (fastModel != null || path.isNullOrBlank()) {
+            fastModel
+        } else {
+            withContext(Dispatchers.IO) {
+                com.example.data.media.MediaStorageHelper.resolveImageModel(context, path)
+            }
+        }
+    }
+    return resolved
+}
+
+@Composable
 fun CampusBlueprintImage(
     customPath: String?,
     contentDescription: String,
     modifier: Modifier = Modifier,
     contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.FillBounds
 ) {
-    val imageModel = remember(customPath) {
-        com.example.data.media.MediaStorageHelper.decodeImageModel(customPath)
-    }
+    val imageModel = rememberResolvedImageModel(customPath)
     if (imageModel != null) {
-        coil.compose.AsyncImage(
+        coil.compose.SubcomposeAsyncImage(
             model = imageModel,
             contentDescription = contentDescription,
             contentScale = contentScale,
-            modifier = modifier
+            modifier = modifier,
+            loading = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                )
+            },
+            error = {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.reva_campus_blueprint),
+                    contentDescription = contentDescription,
+                    contentScale = contentScale,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         )
     } else {
         androidx.compose.foundation.Image(
@@ -439,16 +474,44 @@ fun CampusPhotoImage(
     modifier: Modifier = Modifier,
     contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop
 ) {
-    val imageModel = remember(imagePath) {
-        com.example.data.media.MediaStorageHelper.decodeImageModel(imagePath)
-    }
+    val imageModel = rememberResolvedImageModel(imagePath)
     val resId = remember(drawableName) { campusPhotoDrawableRes(drawableName) }
     when {
-        imageModel != null -> coil.compose.AsyncImage(
+        imageModel != null -> coil.compose.SubcomposeAsyncImage(
             model = imageModel,
             contentDescription = contentDescription,
             contentScale = contentScale,
-            modifier = modifier
+            modifier = modifier,
+            loading = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                )
+            },
+            error = {
+                if (resId != null) {
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(id = resId),
+                        contentDescription = contentDescription,
+                        contentScale = contentScale,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Place,
+                            contentDescription = contentDescription,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         )
         resId != null -> androidx.compose.foundation.Image(
             painter = androidx.compose.ui.res.painterResource(id = resId),
@@ -504,9 +567,7 @@ fun EventPosterImage(
     modifier: Modifier = Modifier,
     contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop
 ) {
-    val imageModel = remember(posterPath) {
-        com.example.data.media.MediaStorageHelper.decodeImageModel(posterPath)
-    }
+    val imageModel = rememberResolvedImageModel(posterPath)
     val fallbackRes = remember(facilityId, category) {
         fallbackVenueDrawableRes(facilityId, category)
     }
@@ -554,7 +615,7 @@ fun InstagramCampusPostCard(
     modifier: Modifier = Modifier
 ) {
     val hasCustomPoster = remember(event.posterPath) {
-        com.example.data.media.MediaStorageHelper.decodeImageModel(event.posterPath) != null
+        com.example.data.media.MediaStorageHelper.hasCustomImage(event.posterPath)
     }
     val headerIcon = remember(event.category) {
         when (event.category) {

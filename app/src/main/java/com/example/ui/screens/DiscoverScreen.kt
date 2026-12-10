@@ -97,6 +97,7 @@ import com.example.data.local.DepartmentEntity
 import com.example.data.local.FacilityEntity
 import com.example.ui.components.CampusPhotoImage
 import com.example.ui.components.CategoryBadgePill
+import com.example.ui.components.EventPostComposerDialog
 import com.example.ui.components.EventPosterImage
 import com.example.ui.components.InstagramCampusPostCard
 import com.example.ui.components.SampleDataBanner
@@ -117,6 +118,7 @@ fun DiscoverScreen(
     departments: List<DepartmentEntity>,
     announcements: List<AnnouncementEntity>,
     bookmarkedIds: Set<String>,
+    isAdmin: Boolean = false,
     searchHistory: List<String> = emptyList(),
     initialSearchQuery: String = "",
     onConsumeInitialSearch: () -> Unit = {},
@@ -129,7 +131,8 @@ fun DiscoverScreen(
     onLocateOnMap: (String) -> Unit,
     onRouteToFacility: (String) -> Unit,
     onLocateEventOnMap: (AnnouncementEntity) -> Unit,
-    onRouteToEvent: (AnnouncementEntity) -> Unit
+    onRouteToEvent: (AnnouncementEntity) -> Unit,
+    onSaveEventWithPoster: (AnnouncementEntity, Uri?) -> Unit = { _, _ -> }
 ) {
     var activeSubTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
     var searchQuery by remember { mutableStateOf("") }
@@ -229,15 +232,18 @@ fun DiscoverScreen(
             )
             else -> NoticeBoardTab(
                 strings = strings,
+                facilities = facilities,
                 announcements = announcements,
                 bookmarkedIds = bookmarkedIds,
+                isAdmin = isAdmin,
                 searchQuery = searchQuery,
                 searchHistory = searchHistory,
                 onSearchChange = { searchQuery = it },
                 onSubmitSearch = { q -> if (q.isNotBlank()) onRecordSearch(q.trim()) },
                 onToggleBookmark = onToggleBookmark,
                 onLocateEventOnMap = onLocateEventOnMap,
-                onRouteToEvent = onRouteToEvent
+                onRouteToEvent = onRouteToEvent,
+                onSaveEventWithPoster = onSaveEventWithPoster
             )
         }
     }
@@ -1027,18 +1033,22 @@ fun DepartmentDetailScreen(
 @Composable
 private fun NoticeBoardTab(
     strings: LocalizedStrings,
+    facilities: List<FacilityEntity>,
     announcements: List<AnnouncementEntity>,
     bookmarkedIds: Set<String>,
+    isAdmin: Boolean,
     searchQuery: String,
     searchHistory: List<String>,
     onSearchChange: (String) -> Unit,
     onSubmitSearch: (String) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onLocateEventOnMap: (AnnouncementEntity) -> Unit,
-    onRouteToEvent: (AnnouncementEntity) -> Unit
+    onRouteToEvent: (AnnouncementEntity) -> Unit,
+    onSaveEventWithPoster: (AnnouncementEntity, Uri?) -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf(CampusEventCategories.ALL) }
     var selectedEventDetail by remember { mutableStateOf<AnnouncementEntity?>(null) }
+    var showPostDialog by remember { mutableStateOf(false) }
     val runningCount = remember(announcements) { announcements.count { it.isRunningNow } }
     val filterOptions = remember(announcements) {
         (CampusEventCategories.filterChips + announcements.map { it.category }).distinct()
@@ -1097,6 +1107,17 @@ private fun NoticeBoardTab(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
+                    }
+                    if (isAdmin) {
+                        Button(
+                            onClick = { showPostDialog = true },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
+                            modifier = Modifier.testTag("notice_board_post_event_btn")
+                        ) {
+                            Text("Post Event", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -1242,6 +1263,19 @@ private fun NoticeBoardTab(
                         Text("Close")
                     }
                 }
+            }
+        )
+    }
+
+    if (showPostDialog && isAdmin) {
+        EventPostComposerDialog(
+            facilities = facilities,
+            onDismiss = { showPostDialog = false },
+            onPost = { ann, pickedUri ->
+                selectedFilter = CampusEventCategories.ALL
+                onSearchChange("")
+                onSaveEventWithPoster(ann, pickedUri)
+                showPostDialog = false
             }
         )
     }
