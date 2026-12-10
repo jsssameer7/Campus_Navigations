@@ -6,6 +6,19 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.AiFaqRepository
 import com.example.data.ai.SampleCampusFaqAiRepository
+import com.example.data.cloud.BOOTSTRAPPED_ADMIN_EMAIL
+import com.example.data.cloud.CloudAnnouncement
+import com.example.data.cloud.CloudCampusMapConfig
+import com.example.data.cloud.CloudCampusPhoto
+import com.example.data.cloud.CloudCampusRepository
+import com.example.data.cloud.CloudConstructionZone
+import com.example.data.cloud.CloudDepartment
+import com.example.data.cloud.CloudFacility
+import com.example.data.cloud.CloudFaq
+import com.example.data.cloud.CloudMappers
+import com.example.data.cloud.OperationType
+import com.example.data.cloud.handleFirestoreError
+import com.example.data.cloud.unwrapFirestoreMessage
 import com.example.data.i18n.AppLanguage
 import com.example.data.local.AnnouncementEntity
 import com.example.data.local.CampusCategories
@@ -26,13 +39,20 @@ import com.example.data.media.MediaStorageHelper
 import com.example.data.routing.CampusRouteEngine
 import com.example.data.routing.ComputedCampusRoute
 import com.example.data.routing.RoutePreference
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -62,8 +82,9 @@ enum class MapViewMode {
 data class ActiveSession(
     val email: String,
     val fullName: String,
-    val role: String, // GUEST, STUDENT, VISITOR, ADMIN
-    val isGuest: Boolean
+    val role: String, // STUDENT, VISITOR, ADMIN
+    val isGuest: Boolean,
+    val uid: String = ""
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
 }
@@ -84,7 +105,15 @@ data class RouteSettings(
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class CampusViewModel(application: Application) : AndroidViewModel(application) {
+class CampusViewModel(
+    application: Application,
+    private val cloudRepository: CloudCampusRepository,
+    private val currentUserId: String,
+    private val currentUserEmail: String,
+    private val currentUserDisplayName: String,
+    private val isEmailVerified: Boolean,
+    private val firebaseUser: FirebaseUser?
+) : AndroidViewModel(application) {
 
     companion object {
         const val ORIGIN_LIVE_LOCATION = "__live_location__"
@@ -98,15 +127,24 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
 
     val requiresFirebaseAiNotice: Boolean = aiFaqRepository.requiresFirebaseNotice
 
-    // Auth & Navigation State (Restored immediately from one-time login cookie)
-    private val _session = MutableStateFlow(cookieStore.loadSessionCookie())
+    private val initialIsBootAdmin = isEmailVerified &&
+        currentUserEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
+
+    private val _session = MutableStateFlow<ActiveSession?>(
+        ActiveSession(
+            email = currentUserEmail.ifBlank { "$currentUserId@google.local" },
+            fullName = currentUserDisplayName.ifBlank {
+                currentUserEmail.substringBefore("@").ifBlank { "REVA Campus User" }
+            },
+            role = if (initialIsBootAdmin) "ADMIN" else "STUDENT",
+            isGuest = false,
+            uid = currentUserId
+        )
+    )
     val session: StateFlow<ActiveSession?> = _session.asStateFlow()
 
-    private val _authScreenMode = MutableStateFlow(AuthScreenMode.WELCOME)
-    val authScreenMode: StateFlow<AuthScreenMode> = _authScreenMode.asStateFlow()
-
-    private val _authError = MutableStateFlow<String?>(null)
-    val authError: StateFlow<String?> = _authError.asStateFlow()
+    private val _cloudSyncStatus = MutableStateFlow("Connecting to Google Cloud...")
+    val cloudSyncStatus: StateFlow<String> = _cloudSyncStatus.asStateFlow()
 
     private val _selectedTab = MutableStateFlow(MainTab.HOME)
     val selectedTab: StateFlow<MainTab> = _selectedTab.asStateFlow()
@@ -132,6 +170,9 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     private val _discoverCategoryFilter = MutableStateFlow("All")
     val discoverCategoryFilter: StateFlow<String> = _discoverCategoryFilter.asStateFlow()
 
+    private val _pendingDiscoverSearch = MutableStateFlow("")
+    val pendingDiscoverSearch: StateFlow<String> = _pendingDiscoverSearch.asStateFlow()
+
     // Preferences & Localization
     private val _language = MutableStateFlow(cookieStore.loadLanguage())
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
@@ -146,45 +187,227 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
-    // Room Data Streams
-    val facilities: StateFlow<List<FacilityEntity>> = repository.facilities
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    // Cloud Snapshot States (null until first cloud emission; Room serves instant offline cache)
+    private val _cloudFacilities = MutableStateFlow<List<CloudFacility>?>(null)
+    private val _cloudDepartments = MutableStateFlow<List<CloudDepartment>?>(null)
+    private val _cloudFaqs = MutableStateFlow<List<CloudFaq>?>(null)
+    private val _cloudAnnouncements = MutableStateFlow<List<CloudAnnouncement>?>(null)
+    private val _cloudConstructionZones = MutableStateFlow<List<CloudConstructionZone>?>(null)
+    private val _cloudCampusPhotos = MutableStateFlow<List<CloudCampusPhoto>?>(null)
+    private val _cloudMapConfig = MutableStateFlow<CloudCampusMapConfig?>(null)
+    private val _hasLoadedMapConfigFromCloud = MutableStateFlow(false)
+    private val _cloudBookmarks = MutableStateFlow<Set<String>?>(null)
+    private val _cloudSearchHistory = MutableStateFlow<List<String>?>(null)
 
-    val departments: StateFlow<List<DepartmentEntity>> = repository.departments
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val facilities: StateFlow<List<FacilityEntity>> = combine(
+        repository.facilities,
+        _cloudFacilities
+    ) { local, cloud ->
+        if (cloud == null) {
+            local
+        } else {
+            val cloudMap = cloud.associateBy { it.id }
+            val merged = linkedMapOf<String, FacilityEntity>()
+            CampusSeedData.facilities.forEach { seed ->
+                val override = cloudMap[seed.id]
+                if (override == null) {
+                    merged[seed.id] = seed
+                } else if (!override.deleted) {
+                    merged[seed.id] = override.toRoomEntity()
+                }
+            }
+            cloud.forEach { c ->
+                if (!c.deleted && c.id.isNotBlank()) {
+                    merged[c.id] = c.toRoomEntity()
+                }
+            }
+            merged.values.sortedWith(compareByDescending<FacilityEntity> { it.isPopular }.thenBy { it.name })
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val faqs: StateFlow<List<FaqEntity>> = repository.faqs
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val departments: StateFlow<List<DepartmentEntity>> = combine(
+        repository.departments,
+        _cloudDepartments
+    ) { local, cloud ->
+        if (cloud == null) {
+            local
+        } else {
+            val cloudMap = cloud.associateBy { it.id }
+            val merged = linkedMapOf<String, DepartmentEntity>()
+            CampusSeedData.departments.forEach { seed ->
+                val override = cloudMap[seed.id]
+                if (override == null) {
+                    merged[seed.id] = seed
+                } else if (!override.deleted) {
+                    merged[seed.id] = override.toRoomEntity()
+                }
+            }
+            cloud.forEach { c ->
+                if (!c.deleted && c.id.isNotBlank()) {
+                    merged[c.id] = c.toRoomEntity()
+                }
+            }
+            merged.values.sortedBy { it.name }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val announcements: StateFlow<List<AnnouncementEntity>> = repository.announcements
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val faqs: StateFlow<List<FaqEntity>> = combine(
+        repository.faqs,
+        _cloudFaqs
+    ) { local, cloud ->
+        if (cloud == null) {
+            local
+        } else {
+            val cloudMap = cloud.associateBy { it.id }
+            val merged = linkedMapOf<String, FaqEntity>()
+            CampusSeedData.faqs.forEach { seed ->
+                val override = cloudMap[seed.id]
+                if (override == null) {
+                    merged[seed.id] = seed
+                } else if (!override.deleted) {
+                    merged[seed.id] = override.toRoomEntity()
+                }
+            }
+            cloud.forEach { c ->
+                if (!c.deleted && c.id.isNotBlank()) {
+                    merged[c.id] = c.toRoomEntity()
+                }
+            }
+            merged.values.sortedWith(compareBy<FaqEntity> { it.category }.thenBy { it.question })
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val constructionZones: StateFlow<List<ConstructionZoneEntity>> = repository.constructionZones
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val announcements: StateFlow<List<AnnouncementEntity>> = combine(
+        repository.announcements,
+        _cloudAnnouncements
+    ) { local, cloud ->
+        if (cloud == null) {
+            local
+        } else {
+            val cloudMap = cloud.associateBy { it.id }
+            val merged = linkedMapOf<String, AnnouncementEntity>()
+            CampusSeedData.announcements.forEach { seed ->
+                val override = cloudMap[seed.id]
+                if (override == null) {
+                    merged[seed.id] = seed
+                } else if (!override.deleted) {
+                    merged[seed.id] = override.toRoomEntity()
+                }
+            }
+            cloud.forEach { c ->
+                if (!c.deleted && c.id.isNotBlank()) {
+                    merged[c.id] = c.toRoomEntity()
+                }
+            }
+            merged.values.sortedWith(
+                compareByDescending<AnnouncementEntity> { it.isRunningNow }
+                    .thenByDescending { it.isFeatured }
+                    .thenByDescending { it.id }
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val mapConfig: StateFlow<CampusMapConfigEntity> = repository.mapConfig
-        .map { it ?: CampusMapConfigEntity() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CampusMapConfigEntity())
+    val constructionZones: StateFlow<List<ConstructionZoneEntity>> = combine(
+        repository.constructionZones,
+        _cloudConstructionZones
+    ) { local, cloud ->
+        if (cloud == null) {
+            local
+        } else {
+            val cloudMap = cloud.associateBy { it.id }
+            val merged = linkedMapOf<String, ConstructionZoneEntity>()
+            CampusSeedData.constructionZones.forEach { seed ->
+                val override = cloudMap[seed.id]
+                if (override == null) {
+                    merged[seed.id] = seed
+                } else if (!override.deleted) {
+                    merged[seed.id] = override.toRoomEntity()
+                }
+            }
+            cloud.forEach { c ->
+                if (!c.deleted && c.id.isNotBlank()) {
+                    merged[c.id] = c.toRoomEntity()
+                }
+            }
+            merged.values.sortedWith(compareByDescending<ConstructionZoneEntity> { it.isActive }.thenBy { it.title })
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val campusPhotos: StateFlow<List<CampusPhotoEntity>> = repository.campusPhotos
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val mapConfig: StateFlow<CampusMapConfigEntity> = combine(
+        repository.mapConfig,
+        _cloudMapConfig,
+        _hasLoadedMapConfigFromCloud
+    ) { local, cloud, hasLoaded ->
+        if (hasLoaded) {
+            cloud?.toRoomEntity() ?: CampusMapConfigEntity()
+        } else {
+            local ?: CampusMapConfigEntity()
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CampusMapConfigEntity())
 
-    val users: StateFlow<List<LocalUserEntity>> = repository.users
+    val campusPhotos: StateFlow<List<CampusPhotoEntity>> = combine(
+        repository.campusPhotos,
+        _cloudCampusPhotos
+    ) { local, cloud ->
+        if (cloud == null) {
+            local
+        } else {
+            val cloudMap = cloud.associateBy { it.id }
+            val merged = linkedMapOf<String, CampusPhotoEntity>()
+            CampusSeedData.campusPhotos.forEach { seed ->
+                val override = cloudMap[seed.id]
+                if (override == null) {
+                    merged[seed.id] = seed
+                } else if (!override.deleted) {
+                    merged[seed.id] = override.toRoomEntity()
+                }
+            }
+            cloud.forEach { c ->
+                if (!c.deleted && c.id.isNotBlank()) {
+                    merged[c.id] = c.toRoomEntity()
+                }
+            }
+            merged.values.sortedWith(compareByDescending<CampusPhotoEntity> { it.createdAt }.thenBy { it.title })
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val users: StateFlow<List<LocalUserEntity>> = _session
+        .map { it?.isAdmin == true }
+        .distinctUntilChanged()
+        .flatMapLatest { isAdmin ->
+            if (!isAdmin) {
+                flowOf(emptyList())
+            } else {
+                cloudRepository.observeAllUsersForAdmin()
+                    .map { list -> list.map { it.toLocalUserEntity() } }
+                    .catch { e ->
+                        if (e is CancellationException) throw e
+                        handleFirestoreError(e, OperationType.LIST, "users")
+                        emit(emptyList())
+                    }
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val liveLocation: StateFlow<LiveLocationState> = locationTracker.state
 
-    private val currentUserEmailFlow = _session.map { it?.email ?: "guest@local" }
+    val bookmarkedIds: StateFlow<Set<String>> = combine(
+        repository.observeBookmarks(currentUserEmail.ifBlank { currentUserId }),
+        _cloudBookmarks
+    ) { local, cloud ->
+        cloud ?: local.map { it.facilityId }.toSet()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
-    val bookmarkedIds: StateFlow<Set<String>> = currentUserEmailFlow
-        .flatMapLatest { email -> repository.observeBookmarks(email) }
-        .map { list -> list.map { it.facilityId }.toSet() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
-
-    val searchHistory: StateFlow<List<String>> = currentUserEmailFlow
-        .flatMapLatest { email -> repository.observeSearchHistory(email) }
-        .map { list -> list.map { it.query }.distinct() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val searchHistory: StateFlow<List<String>> = combine(
+        repository.observeSearchHistory(currentUserEmail.ifBlank { currentUserId }),
+        _cloudSearchHistory
+    ) { local, cloud ->
+        (cloud.orEmpty() + local.map { it.query })
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(15)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Interactive Campus Map & Route Finder State
     private val _mapMode = MutableStateFlow(MapViewMode.EXPLORE)
@@ -241,24 +464,9 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
-            val saved = _session.value
-            if (saved != null && !saved.isGuest) {
-                val dbUser = repository.getUserByEmail(saved.email)
-                if (dbUser != null) {
-                    val synced = ActiveSession(
-                        email = dbUser.email,
-                        fullName = dbUser.fullName,
-                        role = dbUser.role,
-                        isGuest = false
-                    )
-                    _session.value = synced
-                    cookieStore.saveSessionCookie(synced)
-                } else {
-                    cookieStore.clearSessionCookie()
-                    _session.value = null
-                }
-            }
+            bootstrapCloudUserAndBaseline()
         }
+        startCloudSnapshotListeners()
         viewModelScope.launch {
             facilities.collect { list ->
                 locationTracker.updateFacilitiesReference(list)
@@ -274,6 +482,215 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+    }
+
+    private suspend fun bootstrapCloudUserAndBaseline() {
+        val user = firebaseUser ?: return
+        val profileResult = cloudRepository.ensureUserProfile(user, _language.value.code)
+        profileResult.onSuccess { profile ->
+            val resolvedSession = ActiveSession(
+                email = profile.email.ifBlank { currentUserEmail },
+                fullName = profile.fullName.ifBlank { currentUserDisplayName },
+                role = profile.role,
+                isGuest = false,
+                uid = currentUserId
+            )
+            _session.value = resolvedSession
+            cookieStore.saveSessionCookie(resolvedSession)
+            val profileLang = AppLanguage.fromCode(profile.languageCode)
+            if (profileLang != _language.value) {
+                _language.value = profileLang
+                cookieStore.saveLanguage(profileLang)
+            }
+            if (resolvedSession.isAdmin) {
+                cloudRepository.syncBaselineCampusIfEmpty()
+            }
+            _cloudSyncStatus.value = "Live Google Cloud Sync Active"
+        }.onFailure { err ->
+            _cloudSyncStatus.value = "Cloud sync warning: ${unwrapFirestoreMessage(err)}"
+        }
+    }
+
+    private fun startCloudSnapshotListeners() {
+        viewModelScope.launch {
+            cloudRepository.observeUserProfile(currentUserId)
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    handleFirestoreError(e, OperationType.GET, "users/$currentUserId")
+                }
+                .collect { profile ->
+                    if (profile != null) {
+                        _session.update { current ->
+                            val updated = ActiveSession(
+                                email = profile.email.ifBlank { current?.email ?: currentUserEmail },
+                                fullName = profile.fullName.ifBlank { current?.fullName ?: currentUserDisplayName },
+                                role = if (initialIsBootAdmin) "ADMIN" else profile.role.ifBlank { "STUDENT" },
+                                isGuest = false,
+                                uid = currentUserId
+                            )
+                            cookieStore.saveSessionCookie(updated)
+                            updated
+                        }
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            cloudRepository.observeIsAdminGrant(currentUserId)
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    handleFirestoreError(e, OperationType.GET, "admins/$currentUserId")
+                }
+                .collect { hasGrant ->
+                    if (hasGrant || initialIsBootAdmin) {
+                        _session.update { current ->
+                            current?.copy(role = "ADMIN")?.also { cookieStore.saveSessionCookie(it) }
+                        }
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            cloudRepository.observeFacilities()
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    handleFirestoreError(e, OperationType.LIST, "facilities")
+                    _cloudSyncStatus.value = "Cloud sync error: ${unwrapFirestoreMessage(e)}"
+                }
+                .collect { list ->
+                    _cloudFacilities.value = list
+                    _cloudSyncStatus.value = "Live Google Cloud Sync Active"
+                    withContext(Dispatchers.IO) {
+                        list.filter { !it.deleted && it.id.isNotBlank() }
+                            .forEach { repository.upsertFacility(it.toRoomEntity()) }
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            cloudRepository.observeDepartments()
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    handleFirestoreError(e, OperationType.LIST, "departments")
+                }
+                .collect { list ->
+                    _cloudDepartments.value = list
+                    withContext(Dispatchers.IO) {
+                        list.filter { !it.deleted && it.id.isNotBlank() }
+                            .forEach { repository.upsertDepartment(it.toRoomEntity()) }
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            cloudRepository.observeFaqs()
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    handleFirestoreError(e, OperationType.LIST, "faqs")
+                }
+                .collect { list ->
+                    _cloudFaqs.value = list
+                    withContext(Dispatchers.IO) {
+                        list.filter { !it.deleted && it.id.isNotBlank() }
+                            .forEach { repository.upsertFaq(it.toRoomEntity()) }
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            cloudRepository.observeAnnouncements()
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    handleFirestoreError(e, OperationType.LIST, "announcements")
+                }
+                .collect { list ->
+                    _cloudAnnouncements.value = list
+                    withContext(Dispatchers.IO) {
+                        list.filter { !it.deleted && it.id.isNotBlank() }
+                            .forEach { repository.upsertAnnouncement(it.toRoomEntity()) }
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            cloudRepository.observeConstructionZones()
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    handleFirestoreError(e, OperationType.LIST, "construction_zones")
+                }
+                .collect { list ->
+                    _cloudConstructionZones.value = list
+                    withContext(Dispatchers.IO) {
+                        list.filter { !it.deleted && it.id.isNotBlank() }
+                            .forEach { repository.upsertConstructionZone(it.toRoomEntity()) }
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            cloudRepository.observeCampusPhotos()
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    handleFirestoreError(e, OperationType.LIST, "campus_photos")
+                }
+                .collect { list ->
+                    _cloudCampusPhotos.value = list
+                    withContext(Dispatchers.IO) {
+                        list.filter { !it.deleted && it.id.isNotBlank() }
+                            .forEach { repository.upsertCampusPhoto(it.toRoomEntity()) }
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            cloudRepository.observeMapConfig()
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    handleFirestoreError(e, OperationType.LIST, "campus_map_config")
+                }
+                .collect { cfg ->
+                    _cloudMapConfig.value = cfg
+                    _hasLoadedMapConfigFromCloud.value = true
+                    if (cfg != null) {
+                        withContext(Dispatchers.IO) {
+                            repository.upsertMapConfig(cfg.toRoomEntity())
+                        }
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            cloudRepository.observeBookmarks(currentUserId)
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    handleFirestoreError(e, OperationType.LIST, "users/$currentUserId/bookmarks")
+                }
+                .collect { ids ->
+                    _cloudBookmarks.value = ids
+                }
+        }
+
+        viewModelScope.launch {
+            cloudRepository.observeSearchHistory(currentUserId)
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    handleFirestoreError(e, OperationType.LIST, "users/$currentUserId/search_history")
+                }
+                .collect { queries ->
+                    _cloudSearchHistory.value = queries
+                }
+        }
+    }
+
+    fun prepareForSignOut() {
+        locationTracker.stopTracking()
+        cookieStore.clearSessionCookie()
+        _showAdminDashboard.value = false
+        _selectedFacilityDetailId.value = null
+        _selectedDepartmentDetailId.value = null
+        _selectedAnnouncementDetail.value = null
+        _isNavigatingActiveRoute.value = false
+        _selectedTab.value = MainTab.HOME
     }
 
     override fun onCleared() {
@@ -327,138 +744,6 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
         _toastMessage.value = null
     }
 
-    // --- Auth Actions ---
-    fun setAuthScreenMode(mode: AuthScreenMode) {
-        _authError.value = null
-        _authScreenMode.value = mode
-    }
-
-    fun continueAsGuest() {
-        _authError.value = null
-        val guestSession = ActiveSession(
-            email = "guest@local",
-            fullName = "Campus Visitor",
-            role = "VISITOR",
-            isGuest = true
-        )
-        cookieStore.saveSessionCookie(guestSession)
-        _session.value = guestSession
-        showToast("Welcome! Browsing REVA Campus in Guest mode.")
-    }
-
-    fun login(email: String, password: String) {
-        val cleanEmail = email.trim().lowercase()
-        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
-            _authError.value = "Please enter a valid email address."
-            return
-        }
-        if (password.length < 6) {
-            _authError.value = "Password must be at least 6 characters."
-            return
-        }
-
-        viewModelScope.launch {
-            val user = repository.getUserByEmail(cleanEmail)
-            if (user == null || user.passwordHash != CampusSeedData.hashPassword(password)) {
-                _authError.value = "Invalid email or password. Try the local demo credentials or register a new account."
-            } else {
-                _authError.value = null
-                val lang = AppLanguage.fromCode(user.languageCode)
-                _language.value = lang
-                cookieStore.saveLanguage(lang)
-                val loggedIn = ActiveSession(
-                    email = user.email,
-                    fullName = user.fullName,
-                    role = user.role,
-                    isGuest = false
-                )
-                cookieStore.saveSessionCookie(loggedIn)
-                _session.value = loggedIn
-                showToast("Signed in as ${user.fullName}")
-            }
-        }
-    }
-
-    fun register(fullName: String, email: String, password: String, confirmPassword: String, role: String) {
-        val cleanName = fullName.trim()
-        val cleanEmail = email.trim().lowercase()
-        when {
-            cleanName.length < 2 -> {
-                _authError.value = "Please enter your full name."
-                return
-            }
-            !cleanEmail.contains("@") || !cleanEmail.contains(".") -> {
-                _authError.value = "Please enter a valid email address."
-                return
-            }
-            password.length < 6 -> {
-                _authError.value = "Password must be at least 6 characters."
-                return
-            }
-            password != confirmPassword -> {
-                _authError.value = "Passwords do not match."
-                return
-            }
-        }
-
-        viewModelScope.launch {
-            val existing = repository.getUserByEmail(cleanEmail)
-            if (existing != null) {
-                _authError.value = "An account with this email already exists on this device."
-                return@launch
-            }
-            val safeRole = if (role == "ADMIN" || role == "VISITOR") role else "STUDENT"
-            val newUser = LocalUserEntity(
-                email = cleanEmail,
-                fullName = cleanName,
-                passwordHash = CampusSeedData.hashPassword(password),
-                role = safeRole,
-                languageCode = _language.value.code
-            )
-            repository.upsertUser(newUser)
-            _authError.value = null
-            val registered = ActiveSession(
-                email = newUser.email,
-                fullName = newUser.fullName,
-                role = newUser.role,
-                isGuest = false
-            )
-            cookieStore.saveSessionCookie(registered)
-            _session.value = registered
-            showToast("Account created for ${newUser.fullName}")
-        }
-    }
-
-    fun resetLocalPassword(email: String, newPassword: String): String? {
-        val cleanEmail = email.trim().lowercase()
-        if (!cleanEmail.contains("@")) return "Enter a valid registered email."
-        if (newPassword.length < 6) return "New password must be at least 6 characters."
-        viewModelScope.launch {
-            val existing = repository.getUserByEmail(cleanEmail)
-            if (existing == null) {
-                showToast("No local account found for $cleanEmail")
-            } else {
-                repository.updateUser(existing.copy(passwordHash = CampusSeedData.hashPassword(newPassword)))
-                showToast("Local password updated for $cleanEmail")
-            }
-        }
-        return null
-    }
-
-    fun logout() {
-        locationTracker.stopTracking()
-        cookieStore.clearSessionCookie()
-        _showAdminDashboard.value = false
-        _selectedFacilityDetailId.value = null
-        _selectedDepartmentDetailId.value = null
-        _selectedAnnouncementDetail.value = null
-        _isNavigatingActiveRoute.value = false
-        _selectedTab.value = MainTab.HOME
-        _authScreenMode.value = AuthScreenMode.WELCOME
-        _session.value = null
-        showToast("Signed out")
-    }
-
     // --- Navigation Helpers ---
     fun selectTab(tab: MainTab) {
         _selectedFacilityDetailId.value = null
@@ -504,6 +789,22 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setDiscoverCategoryFilter(category: String) {
         _discoverCategoryFilter.value = category
+    }
+
+    fun openDiscoverWithSearch(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        _selectedFacilityDetailId.value = null
+        _selectedDepartmentDetailId.value = null
+        _showAdminDashboard.value = false
+        _discoverInitialTab.value = 0
+        _discoverCategoryFilter.value = CampusCategories.ALL
+        _pendingDiscoverSearch.value = clean
+        _selectedTab.value = MainTab.DISCOVER
+    }
+
+    fun consumePendingDiscoverSearch() {
+        _pendingDiscoverSearch.value = ""
     }
 
     fun openFacilityOnMap(facilityId: String) {
@@ -736,28 +1037,40 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
         _activeStepIndex.value = (_activeStepIndex.value + delta).coerceIn(0, steps.lastIndex)
     }
 
-    // --- Bookmarks & Search History ---
+    // --- Bookmarks & Search History (Cloud-Synced Per Signed-In Google User) ---
     fun toggleBookmark(facilityId: String) {
-        val email = _session.value?.email ?: "guest@local"
         val isBookmarked = bookmarkedIds.value.contains(facilityId)
+        val userKey = currentUserEmail.ifBlank { currentUserId }
         viewModelScope.launch {
-            repository.toggleBookmark(facilityId, email, isBookmarked)
-            showToast(if (isBookmarked) "Removed from bookmarks" else "Saved to bookmarks")
+            repository.toggleBookmark(facilityId, userKey, isBookmarked)
+            cloudRepository.toggleBookmark(facilityId, isBookmarked)
+                .onSuccess {
+                    showToast(if (isBookmarked) "Removed from bookmarks" else "Saved to bookmarks across devices")
+                }
+                .onFailure { err ->
+                    showToast(unwrapFirestoreMessage(err))
+                }
         }
     }
 
     fun recordSearchQuery(query: String) {
-        val email = _session.value?.email ?: "guest@local"
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        if (clean.equals(searchHistory.value.firstOrNull(), ignoreCase = true)) return
+        val userKey = currentUserEmail.ifBlank { currentUserId }
         viewModelScope.launch {
-            repository.recordSearch(query, email)
+            repository.recordSearch(clean, userKey)
+            cloudRepository.recordSearch(clean)
         }
     }
 
     fun clearSearchHistory() {
-        val email = _session.value?.email ?: "guest@local"
+        val userKey = currentUserEmail.ifBlank { currentUserId }
         viewModelScope.launch {
-            repository.clearSearchHistory(email)
-            showToast("Search history cleared")
+            repository.clearSearchHistory(userKey)
+            cloudRepository.clearSearchHistory()
+                .onSuccess { showToast("Search history cleared") }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
@@ -765,13 +1078,8 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     fun setLanguage(lang: AppLanguage) {
         _language.value = lang
         cookieStore.saveLanguage(lang)
-        val current = _session.value
-        if (current != null && !current.isGuest) {
-            viewModelScope.launch {
-                repository.getUserByEmail(current.email)?.let { user ->
-                    repository.updateUser(user.copy(languageCode = lang.code))
-                }
-            }
+        viewModelScope.launch {
+            cloudRepository.updateUserLanguage(currentUserId, lang.code)
         }
         showToast("Language switched to ${lang.nativeName}")
     }
@@ -823,7 +1131,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    // --- Role-Protected Admin Dashboard & CRUD ---
+    // --- Role-Protected Admin Dashboard & Real-Time Cloud Sync CRUD ---
     fun openAdminDashboard() {
         openAdminDashboardTab(0)
     }
@@ -833,7 +1141,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
             _adminInitialTab.value = tabIndex
             _showAdminDashboard.value = true
         } else {
-            showToast("Admin role required. Sign in with an Admin account to manage campus records.")
+            showToast("Admin role required. Ask a campus Admin to promote your Google account.")
         }
     }
 
@@ -847,114 +1155,178 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
         return allowed
     }
 
+    fun syncBaselineToCloudNow() {
+        if (!requireAdmin()) return
+        viewModelScope.launch {
+            cloudRepository.syncBaselineCampusIfEmpty()
+                .onSuccess { count ->
+                    showToast(
+                        if (count > 0) "Synced $count campus records to Google Cloud"
+                        else "All devices already synced with Google Cloud"
+                    )
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
+        }
+    }
+
     fun saveFacility(facility: FacilityEntity) {
         if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.upsertFacility(facility)
-            showToast("Saved location: ${facility.name}")
+            cloudRepository.upsertFacility(facility)
+                .onSuccess {
+                    repository.upsertFacility(facility)
+                    showToast("Synced location to all devices: ${facility.name}")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun updateFacilityNameAndPointer(facility: FacilityEntity, newName: String, newMapX: Float, newMapY: Float) {
         if (!requireAdmin()) return
         val cleanedName = newName.trim().ifEmpty { facility.name }
+        val updated = facility.copy(
+            name = cleanedName,
+            mapX = newMapX.coerceIn(0.04f, 0.94f),
+            mapY = newMapY.coerceIn(0.04f, 0.94f)
+        )
         viewModelScope.launch {
-            repository.upsertFacility(
-                facility.copy(
-                    name = cleanedName,
-                    mapX = newMapX.coerceIn(0.04f, 0.94f),
-                    mapY = newMapY.coerceIn(0.04f, 0.94f)
-                )
-            )
-            showToast("Updated pointer & name for $cleanedName")
+            cloudRepository.upsertFacility(updated)
+                .onSuccess {
+                    repository.upsertFacility(updated)
+                    showToast("Synced pointer & name to all devices: $cleanedName")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun deleteFacility(id: String) {
         if (!requireAdmin()) return
+        val existing = facilities.value.firstOrNull { it.id == id }
         viewModelScope.launch {
-            repository.deleteFacility(id)
-            showToast("Facility deleted")
+            cloudRepository.deleteFacility(id, existing)
+                .onSuccess {
+                    repository.deleteFacility(id)
+                    showToast("Facility deleted across all devices")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun saveDepartment(department: DepartmentEntity) {
         if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.upsertDepartment(department)
-            showToast("Saved department: ${department.name}")
+            cloudRepository.upsertDepartment(department)
+                .onSuccess {
+                    repository.upsertDepartment(department)
+                    showToast("Synced department to all devices: ${department.name}")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun deleteDepartment(id: String) {
         if (!requireAdmin()) return
+        val existing = departments.value.firstOrNull { it.id == id }
         viewModelScope.launch {
-            repository.deleteDepartment(id)
-            showToast("Department deleted")
+            cloudRepository.deleteDepartment(id, existing)
+                .onSuccess {
+                    repository.deleteDepartment(id)
+                    showToast("Department deleted across all devices")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun saveFaq(faq: FaqEntity) {
         if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.upsertFaq(faq)
-            showToast("Saved FAQ entry")
+            cloudRepository.upsertFaq(faq)
+                .onSuccess {
+                    repository.upsertFaq(faq)
+                    showToast("Synced FAQ to all devices")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun deleteFaq(id: String) {
         if (!requireAdmin()) return
+        val existing = faqs.value.firstOrNull { it.id == id }
         viewModelScope.launch {
-            repository.deleteFaq(id)
-            showToast("FAQ deleted")
+            cloudRepository.deleteFaq(id, existing)
+                .onSuccess {
+                    repository.deleteFaq(id)
+                    showToast("FAQ deleted across all devices")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun saveAnnouncementWithPoster(announcement: AnnouncementEntity, pickedPosterUri: Uri?) {
         if (!requireAdmin()) return
         viewModelScope.launch {
-            val savedPath = if (pickedPosterUri != null) {
+            val savedPoster = if (pickedPosterUri != null) {
                 withContext(Dispatchers.IO) {
                     MediaStorageHelper.saveEventPoster(getApplication(), pickedPosterUri)
                 }
             } else {
                 announcement.posterPath
             }
-            val finalEntity = announcement.copy(posterPath = savedPath)
-            repository.upsertAnnouncement(finalEntity)
-            showToast("Saved Notice Board event: ${finalEntity.title}")
+            if (pickedPosterUri != null && savedPoster == null) {
+                showToast("Could not process selected poster image. Saving notice with venue view.")
+            }
+            val finalEntity = announcement.copy(posterPath = savedPoster)
+            cloudRepository.upsertAnnouncement(finalEntity, savedPoster)
+                .onSuccess {
+                    repository.upsertAnnouncement(finalEntity)
+                    showToast("Synced Notice Board event to all devices: ${finalEntity.title}")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun deleteAnnouncement(id: String) {
         if (!requireAdmin()) return
+        val existing = announcements.value.firstOrNull { it.id == id }
         viewModelScope.launch {
-            val existing = announcements.value.firstOrNull { it.id == id }
-            if (existing?.posterPath != null) {
-                withContext(Dispatchers.IO) {
-                    MediaStorageHelper.deleteFileIfExists(existing.posterPath)
+            cloudRepository.deleteAnnouncement(id, existing)
+                .onSuccess {
+                    if (existing?.posterPath != null) {
+                        withContext(Dispatchers.IO) {
+                            MediaStorageHelper.deleteFileIfExists(existing.posterPath)
+                        }
+                    }
+                    repository.deleteAnnouncement(id)
+                    showToast("Notice deleted across all devices")
                 }
-            }
-            repository.deleteAnnouncement(id)
-            showToast("Notice deleted")
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun saveConstructionZone(zone: ConstructionZoneEntity) {
         if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.upsertConstructionZone(zone)
-            recomputeRoute()
-            showToast("Saved construction mapping: ${zone.title}")
+            cloudRepository.upsertConstructionZone(zone)
+                .onSuccess {
+                    repository.upsertConstructionZone(zone)
+                    recomputeRoute()
+                    showToast("Synced construction alert to all devices: ${zone.title}")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun deleteConstructionZone(id: String) {
         if (!requireAdmin()) return
+        val existing = constructionZones.value.firstOrNull { it.id == id }
         viewModelScope.launch {
-            repository.deleteConstructionZone(id)
-            recomputeRoute()
-            showToast("Construction zone removed")
+            cloudRepository.deleteConstructionZone(id, existing)
+                .onSuccess {
+                    repository.deleteConstructionZone(id)
+                    recomputeRoute()
+                    showToast("Construction zone removed across all devices")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
@@ -986,8 +1358,12 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                     updatedAt = System.currentTimeMillis()
                 )
             }
-            repository.upsertMapConfig(updated)
-            showToast("Campus blueprint map upgraded!")
+            cloudRepository.upsertMapConfig(updated, updated.customBlueprintPath)
+                .onSuccess {
+                    repository.upsertMapConfig(updated)
+                    showToast("Upgraded campus map synced across all devices!")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
@@ -995,11 +1371,16 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
         if (!requireAdmin()) return
         viewModelScope.launch {
             val current = mapConfig.value
-            withContext(Dispatchers.IO) {
-                MediaStorageHelper.deleteFileIfExists(current.customBlueprintPath)
-            }
-            repository.upsertMapConfig(CampusMapConfigEntity())
-            showToast("Restored default REVA University Campus Blueprint")
+            val defaultConfig = CampusMapConfigEntity()
+            cloudRepository.upsertMapConfig(defaultConfig, null)
+                .onSuccess {
+                    withContext(Dispatchers.IO) {
+                        MediaStorageHelper.deleteFileIfExists(current.customBlueprintPath)
+                    }
+                    repository.upsertMapConfig(defaultConfig)
+                    showToast("Restored default REVA University Campus Blueprint on all devices")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
@@ -1018,49 +1399,64 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
             val finalPhoto = photo.copy(imagePath = savedPath)
-            repository.upsertCampusPhoto(finalPhoto)
-            showToast("Tagged campus photo: ${finalPhoto.title} -> ${finalPhoto.placeName}")
+            cloudRepository.upsertCampusPhoto(finalPhoto, savedPath)
+                .onSuccess {
+                    repository.upsertCampusPhoto(finalPhoto)
+                    showToast("Synced campus photo to all devices: ${finalPhoto.title}")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun deleteCampusPhoto(id: String) {
         if (!requireAdmin()) return
+        val existing = campusPhotos.value.firstOrNull { it.id == id }
         viewModelScope.launch {
-            val existing = campusPhotos.value.firstOrNull { it.id == id }
-            if (existing?.imagePath != null) {
-                withContext(Dispatchers.IO) {
-                    MediaStorageHelper.deleteFileIfExists(existing.imagePath)
+            cloudRepository.deleteCampusPhoto(id, existing)
+                .onSuccess {
+                    if (existing?.imagePath != null) {
+                        withContext(Dispatchers.IO) {
+                            MediaStorageHelper.deleteFileIfExists(existing.imagePath)
+                        }
+                    }
+                    repository.deleteCampusPhoto(id)
+                    showToast("Campus photo deleted across all devices")
                 }
-            }
-            repository.deleteCampusPhoto(id)
-            showToast("Campus photo deleted")
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun updateUserRole(user: LocalUserEntity, newRole: String) {
         if (!requireAdmin()) return
+        val targetUid = user.passwordHash.ifBlank { user.email }
+        if (targetUid == currentUserId && newRole != "ADMIN") {
+            showToast("Cannot remove Admin role from the active signed-in admin.")
+            return
+        }
         viewModelScope.launch {
-            repository.updateUser(user.copy(role = newRole))
-            if (_session.value?.email == user.email) {
-                _session.update { current ->
-                    val updated = current?.copy(role = newRole)
-                    if (updated != null) cookieStore.saveSessionCookie(updated)
-                    updated
+            cloudRepository.updateUserRoleAsAdmin(targetUid, user.email, newRole)
+                .onSuccess {
+                    showToast("Synced ${user.fullName} role ($newRole) to Google Cloud")
                 }
-            }
-            showToast("Updated ${user.fullName} role to $newRole")
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 
     fun deleteUserAccount(email: String) {
         if (!requireAdmin()) return
-        if (email == _session.value?.email) {
+        val target = users.value.firstOrNull { it.email == email }
+        val targetUid = target?.passwordHash ?: email
+        if (email == currentUserEmail || targetUid == currentUserId) {
             showToast("Cannot delete the currently signed-in admin account.")
             return
         }
         viewModelScope.launch {
-            repository.deleteUser(email)
-            showToast("User account removed")
+            cloudRepository.deleteUserAsAdmin(targetUid)
+                .onSuccess {
+                    repository.deleteUser(email)
+                    showToast("User profile removed from Google Cloud")
+                }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
 }

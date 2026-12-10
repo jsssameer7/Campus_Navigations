@@ -1,0 +1,244 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Signed-in REVA Campus user profile, role, and language preference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "email": { "type": "string", "description": "Verified Google account email." },
+        "fullName": { "type": "string", "description": "User display name." },
+        "role": { "type": "string", "enum": ["STUDENT", "VISITOR", "ADMIN"], "description": "Access role." },
+        "languageCode": { "type": "string", "enum": ["en", "kn", "te", "hi"], "description": "Preferred UI language." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "email", "fullName", "role", "languageCode", "createdAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Trusted allowlist entry granting Admin CMS privileges to a verified UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "UID of the granted admin." },
+        "email": { "type": "string", "description": "Email of the granted admin." },
+        "grantedBy": { "type": "string", "description": "UID of the admin who granted access." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Per-user bookmarked campus facility.",
+      "type": "object",
+      "properties": {
+        "facilityId": { "type": "string", "description": "Bookmarked facility document ID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["facilityId", "createdAt"]
+    },
+    "SearchHistoryEntry": {
+      "title": "SearchHistoryEntry",
+      "description": "Per-user campus search query entry.",
+      "type": "object",
+      "properties": {
+        "query": { "type": "string", "description": "Search text." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["query", "createdAt"]
+    },
+    "Facility": {
+      "title": "Facility",
+      "description": "Mapped REVA University campus building or landmark synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "campusId": { "type": "string", "enum": ["REVA001"] },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "building": { "type": "string" },
+        "locationLabel": { "type": "string" },
+        "description": { "type": "string" },
+        "operatingHours": { "type": "string" },
+        "amenitiesCsv": { "type": "string" },
+        "mapX": { "type": "number" },
+        "mapY": { "type": "number" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "popular": { "type": "boolean" },
+        "sampleData": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["campusId", "name", "category", "building", "locationLabel", "description", "operatingHours", "amenitiesCsv", "mapX", "mapY", "popular", "sampleData", "deleted", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Academic school/department record synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "campusId": { "type": "string", "enum": ["REVA001"] },
+        "name": { "type": "string" },
+        "schoolBlock": { "type": "string" },
+        "description": { "type": "string" },
+        "coursesCsv": { "type": "string" },
+        "facultyCsv": { "type": "string" },
+        "buildingLocation": { "type": "string" },
+        "contactInfo": { "type": "string" },
+        "facilityId": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["campusId", "name", "schoolBlock", "description", "coursesCsv", "facultyCsv", "buildingLocation", "contactInfo", "facilityId", "sampleData", "deleted", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Faq": {
+      "title": "Faq",
+      "description": "Campus FAQ entry synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "campusId": { "type": "string", "enum": ["REVA001"] },
+        "category": { "type": "string" },
+        "question": { "type": "string" },
+        "answer": { "type": "string" },
+        "keywords": { "type": "string" },
+        "deleted": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["campusId", "category", "question", "answer", "keywords", "deleted", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Notice Board event or campus announcement with optional Base64 poster image and map coordinates.",
+      "type": "object",
+      "properties": {
+        "campusId": { "type": "string", "enum": ["REVA001"] },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "summary": { "type": "string" },
+        "details": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "timeLabel": { "type": "string" },
+        "locationName": { "type": "string" },
+        "facilityId": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "runningNow": { "type": "boolean" },
+        "posterBase64": { "type": "string" },
+        "mapX": { "type": "number" },
+        "mapY": { "type": "number" },
+        "deleted": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["campusId", "title", "category", "summary", "details", "dateLabel", "timeLabel", "locationName", "facilityId", "featured", "runningNow", "deleted", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ConstructionZone": {
+      "title": "ConstructionZone",
+      "description": "Campus construction alert & route-blocking zone.",
+      "type": "object",
+      "properties": {
+        "campusId": { "type": "string", "enum": ["REVA001"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "severity": { "type": "string", "enum": ["BLOCKED", "CAUTION", "DETOUR"] },
+        "mapX": { "type": "number" },
+        "mapY": { "type": "number" },
+        "expectedEndDate": { "type": "string" },
+        "active": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["campusId", "title", "description", "severity", "mapX", "mapY", "expectedEndDate", "active", "deleted", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "CampusPhoto": {
+      "title": "CampusPhoto",
+      "description": "Tagged campus landmark photo pinned to blueprint coordinates.",
+      "type": "object",
+      "properties": {
+        "campusId": { "type": "string", "enum": ["REVA001"] },
+        "title": { "type": "string" },
+        "caption": { "type": "string" },
+        "facilityId": { "type": "string" },
+        "placeName": { "type": "string" },
+        "mapX": { "type": "number" },
+        "mapY": { "type": "number" },
+        "drawableName": { "type": "string" },
+        "imageBase64": { "type": "string" },
+        "deleted": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["campusId", "title", "caption", "facilityId", "placeName", "mapX", "mapY", "deleted", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "CampusMapConfig": {
+      "title": "CampusMapConfig",
+      "description": "Shared campus map blueprint title and optional upgraded blueprint image.",
+      "type": "object",
+      "properties": {
+        "campusId": { "type": "string", "enum": ["REVA001"] },
+        "customBlueprintBase64": { "type": "string" },
+        "blueprintAspectRatio": { "type": "number" },
+        "mapTitle": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["campusId", "blueprintAspectRatio", "mapTitle", "updatedBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and role record."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Trusted Admin allowlist documents."
+    },
+    "/users/{userId}/bookmarks/{facilityId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User's bookmarked facilities synced across devices."
+    },
+    "/users/{userId}/search_history/{historyId}": {
+      "schema": { "$ref": "#/entities/SearchHistoryEntry" },
+      "description": "User's recent campus searches synced across devices."
+    },
+    "/facilities/{facilityId}": {
+      "schema": { "$ref": "#/entities/Facility" },
+      "description": "Shared campus facilities & map pointers."
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Shared academic departments."
+    },
+    "/faqs/{faqId}": {
+      "schema": { "$ref": "#/entities/Faq" },
+      "description": "Shared campus FAQs."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Shared Notice Board events & posters."
+    },
+    "/construction_zones/{zoneId}": {
+      "schema": { "$ref": "#/entities/ConstructionZone" },
+      "description": "Shared campus construction alerts."
+    },
+    "/campus_photos/{photoId}": {
+      "schema": { "$ref": "#/entities/CampusPhoto" },
+      "description": "Shared campus landmark photos & map pins."
+    },
+    "/campus_map_config/{configId}": {
+      "schema": { "$ref": "#/entities/CampusMapConfig" },
+      "description": "Shared campus blueprint configuration."
+    }
+  }
+}

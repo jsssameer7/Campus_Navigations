@@ -29,6 +29,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
@@ -39,12 +41,11 @@ import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -65,6 +66,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +80,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -95,18 +98,19 @@ import com.example.data.location.LiveLocationState
 import com.example.ui.components.CampusBlueprintImage
 import com.example.ui.components.CampusPhotoImage
 import com.example.ui.components.CategoryBadgePill
+import com.example.ui.components.EventPosterImage
+import com.example.ui.components.InstagramCampusPostCard
 import com.example.ui.components.SampleDataBanner
 import com.example.ui.components.categoryColor
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.AlertCoral
-import com.example.ui.theme.BlueprintBlue
 import com.example.ui.theme.CampusGold
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.ParkGreen
 import com.example.ui.theme.RoyalPurple
 import com.example.viewmodel.ActiveSession
-import java.io.File
+import kotlinx.coroutines.delay
 import java.util.UUID
 
 @Composable
@@ -147,6 +151,14 @@ fun HomeScreen(
     var eventFilter by remember { mutableStateOf(CampusEventCategories.ALL) }
     var showHomePhotoPostDialog by remember { mutableStateOf(false) }
     var selectedCampusPhoto by remember { mutableStateOf<CampusPhotoEntity?>(null) }
+
+    LaunchedEffect(searchQuery) {
+        val trimmed = searchQuery.trim()
+        if (trimmed.length >= 3) {
+            delay(950)
+            onRecordSearch(trimmed)
+        }
+    }
 
     val searchMatches = remember(searchQuery, facilities, departments) {
         val q = searchQuery.trim().lowercase()
@@ -257,6 +269,15 @@ fun HomeScreen(
                                 }
                             },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    val trimmed = searchQuery.trim()
+                                    if (trimmed.isNotEmpty()) {
+                                        onRecordSearch(trimmed)
+                                    }
+                                }
+                            ),
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = Color.White,
@@ -585,7 +606,10 @@ fun HomeScreen(
                             Surface(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .clickable { searchQuery = query },
+                                    .clickable {
+                                        searchQuery = query
+                                        onRecordSearch(query)
+                                    },
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 shape = RoundedCornerShape(50)
                             ) {
@@ -841,7 +865,7 @@ fun HomeScreen(
             }
         }
 
-        // 6. Campus Event Photo Showcase & Notice Board Filters
+        // 6. Campus Event Instagram-Style Photo Feed & Notice Board Filters
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -851,12 +875,12 @@ fun HomeScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Event Photo Showcase & Notices",
+                            text = "Campus Events & Photo Feed",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Explore Sports, Hackathons, Culture, College, Campus & Brand events",
+                            text = "Sports, Hackathons, Culture, College, Campus & Brand posts",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -882,141 +906,6 @@ fun HomeScreen(
                     }
                 }
 
-                // Event Photo & Highlight Showcase Carousel (for currently filtered category)
-                if (filteredAnnouncements.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(filteredAnnouncements, key = { "showcase_${it.id}" }) { showcaseEvent ->
-                            val showcasePoster = remember(showcaseEvent.posterPath) {
-                                showcaseEvent.posterPath?.let { File(it) }?.takeIf { it.exists() }
-                            }
-                            Card(
-                                modifier = Modifier
-                                    .width(268.dp)
-                                    .clickable { onOpenAnnouncement(showcaseEvent) }
-                                    .testTag("home_showcase_card_${showcaseEvent.id}"),
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(
-                                    width = if (showcaseEvent.isRunningNow) 1.5.dp else 1.dp,
-                                    color = if (showcaseEvent.isRunningNow) ParkGreen else MaterialTheme.colorScheme.outline
-                                )
-                            ) {
-                                Column {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(134.dp)
-                                            .background(
-                                                Brush.linearGradient(listOf(NavyDeep, NavyPrimary, RoyalPurple))
-                                            )
-                                    ) {
-                                        if (showcasePoster != null) {
-                                            AsyncImage(
-                                                model = showcasePoster,
-                                                contentDescription = "${showcaseEvent.title} event photo",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .background(
-                                                        Brush.verticalGradient(
-                                                            listOf(Color.Transparent, NavyDeep.copy(alpha = 0.72f))
-                                                        )
-                                                    )
-                                            )
-                                        } else {
-                                            Column(
-                                                modifier = Modifier
-                                                    .align(Alignment.Center)
-                                                    .padding(12.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.PhotoCamera,
-                                                    contentDescription = null,
-                                                    tint = Color.White.copy(alpha = 0.75f),
-                                                    modifier = Modifier.size(30.dp)
-                                                )
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                Text(
-                                                    text = showcaseEvent.category,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = Color.White.copy(alpha = 0.9f),
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                            }
-                                        }
-
-                                        Row(
-                                            modifier = Modifier
-                                                .align(Alignment.TopStart)
-                                                .padding(8.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            if (showcaseEvent.isRunningNow) {
-                                                Surface(color = ParkGreen, shape = RoundedCornerShape(50)) {
-                                                    Text(
-                                                        text = "LIVE NOW",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = Color.White,
-                                                        fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                                    )
-                                                }
-                                            }
-                                            Surface(color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(50)) {
-                                                Text(
-                                                    text = showcaseEvent.category,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = Color.White,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                                )
-                                            }
-                                        }
-
-                                        Text(
-                                            text = showcaseEvent.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier
-                                                .align(Alignment.BottomStart)
-                                                .padding(10.dp)
-                                        )
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = showcaseEvent.locationName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = NavyPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        TextButton(
-                                            onClick = { onLocateEventOnMap(showcaseEvent) },
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                                        ) {
-                                            Text("Pin", style = MaterialTheme.typography.labelSmall, color = RoyalPurple)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(CampusEventCategories.filterChips) { filter ->
                         FilterChip(
@@ -1030,122 +919,36 @@ fun HomeScreen(
             }
         }
 
-        items(filteredAnnouncements, key = { it.id }) { event ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenAnnouncement(event) }
-                    .testTag("announcement_card_${event.id}"),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(
-                    width = if (event.isRunningNow) 1.5.dp else 1.dp,
-                    color = if (event.isRunningNow) ParkGreen else MaterialTheme.colorScheme.outline
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+        if (filteredAnnouncements.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    val posterFile = remember(event.posterPath) {
-                        event.posterPath?.let { File(it) }?.takeIf { it.exists() }
-                    }
-                    if (posterFile != null) {
-                        AsyncImage(
-                            model = posterFile,
-                            contentDescription = "Event poster for ${event.title}",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(148.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (event.isRunningNow) {
-                                Surface(color = ParkGreen, shape = RoundedCornerShape(50)) {
-                                    Text(
-                                        text = "RUNNING NOW",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Text(
-                                    text = event.category,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = event.dateLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = event.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = event.summary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(14.dp), tint = NavyPrimary)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(event.timeLabel, style = MaterialTheme.typography.bodySmall, color = NavyPrimary)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Place, contentDescription = null, modifier = Modifier.size(14.dp), tint = RoyalPurple)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(event.locationName, style = MaterialTheme.typography.bodySmall, color = RoyalPurple, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { onLocateEventOnMap(event) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Map Event", style = MaterialTheme.typography.labelSmall)
-                        }
-                        Button(
-                            onClick = { onRouteToEvent(event) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple)
-                        ) {
-                            Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(strings.navigateHere, style = MaterialTheme.typography.labelSmall)
-                        }
+                        Icon(Icons.Rounded.Event, contentDescription = null, tint = RoyalPurple, modifier = Modifier.size(32.dp))
+                        Text("No event posts in \"$eventFilter\"", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     }
                 }
+            }
+        } else {
+            items(filteredAnnouncements, key = { it.id }) { event ->
+                InstagramCampusPostCard(
+                    event = event,
+                    isBookmarked = bookmarkedIds.contains(event.facilityId),
+                    navigateLabel = strings.navigateHere,
+                    onOpenDetail = { onOpenAnnouncement(event) },
+                    onLocateOnMap = { onLocateEventOnMap(event) },
+                    onRouteHere = { onRouteToEvent(event) },
+                    onToggleBookmark = { onToggleBookmark(event.facilityId) },
+                    modifier = Modifier.testTag("announcement_card_${event.id}")
+                )
             }
         }
 
@@ -1189,19 +992,17 @@ fun HomeScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val posterFile = remember(selectedAnnouncement.posterPath) {
-                        selectedAnnouncement.posterPath?.let { File(it) }?.takeIf { it.exists() }
-                    }
-                    if (posterFile != null) {
-                        AsyncImage(
-                            model = posterFile,
-                            contentDescription = "Poster for ${selectedAnnouncement.title}",
-                            contentScale = ContentScale.FillWidth,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                        )
-                    }
+                    EventPosterImage(
+                        posterPath = selectedAnnouncement.posterPath,
+                        facilityId = selectedAnnouncement.facilityId,
+                        category = selectedAnnouncement.category,
+                        contentDescription = "Poster for ${selectedAnnouncement.title}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(210.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp), tint = NavyPrimary)
                         Spacer(modifier = Modifier.width(6.dp))

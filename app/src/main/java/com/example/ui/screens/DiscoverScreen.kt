@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -64,6 +68,7 @@ import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,9 +84,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.data.i18n.AppLanguage
 import com.example.data.i18n.LocalizedStrings
 import com.example.data.local.AnnouncementEntity
@@ -92,13 +97,15 @@ import com.example.data.local.DepartmentEntity
 import com.example.data.local.FacilityEntity
 import com.example.ui.components.CampusPhotoImage
 import com.example.ui.components.CategoryBadgePill
+import com.example.ui.components.EventPosterImage
+import com.example.ui.components.InstagramCampusPostCard
 import com.example.ui.components.SampleDataBanner
 import com.example.ui.components.categoryColor
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.ParkGreen
 import com.example.ui.theme.RoyalPurple
-import java.io.File
+import kotlinx.coroutines.delay
 
 @Composable
 fun DiscoverScreen(
@@ -110,6 +117,9 @@ fun DiscoverScreen(
     departments: List<DepartmentEntity>,
     announcements: List<AnnouncementEntity>,
     bookmarkedIds: Set<String>,
+    searchHistory: List<String> = emptyList(),
+    initialSearchQuery: String = "",
+    onConsumeInitialSearch: () -> Unit = {},
     onSelectCategory: (String) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onRecordSearch: (String) -> Unit,
@@ -126,6 +136,21 @@ fun DiscoverScreen(
 
     LaunchedEffect(initialTab) {
         activeSubTab = initialTab.coerceIn(0, 3)
+    }
+
+    LaunchedEffect(initialSearchQuery) {
+        if (initialSearchQuery.isNotBlank()) {
+            searchQuery = initialSearchQuery
+            onConsumeInitialSearch()
+        }
+    }
+
+    LaunchedEffect(searchQuery) {
+        val trimmed = searchQuery.trim()
+        if (trimmed.length >= 3) {
+            delay(950)
+            onRecordSearch(trimmed)
+        }
     }
 
     Column(
@@ -172,10 +197,12 @@ fun DiscoverScreen(
                 bookmarkedIds = bookmarkedIds,
                 selectedCategory = selectedCategory,
                 searchQuery = searchQuery,
+                searchHistory = searchHistory,
                 onSearchChange = { searchQuery = it },
+                onSubmitSearch = { q -> if (q.isNotBlank()) onRecordSearch(q.trim()) },
                 onSelectCategory = onSelectCategory,
                 onOpenDetail = {
-                    if (searchQuery.isNotBlank()) onRecordSearch(searchQuery)
+                    if (searchQuery.isNotBlank()) onRecordSearch(searchQuery.trim())
                     onOpenFacilityDetail(it)
                 },
                 onToggleBookmark = onToggleBookmark,
@@ -185,8 +212,13 @@ fun DiscoverScreen(
                 strings = strings,
                 departments = departments,
                 searchQuery = searchQuery,
+                searchHistory = searchHistory,
                 onSearchChange = { searchQuery = it },
-                onOpenDetail = onOpenDepartmentDetail,
+                onSubmitSearch = { q -> if (q.isNotBlank()) onRecordSearch(q.trim()) },
+                onOpenDetail = {
+                    if (searchQuery.isNotBlank()) onRecordSearch(searchQuery.trim())
+                    onOpenDepartmentDetail(it)
+                },
                 onLocateOnMap = onLocateOnMap
             )
             2 -> MultilingualVisitorGuideTab(
@@ -196,9 +228,14 @@ fun DiscoverScreen(
                 onOpenMainGateOnMap = { onLocateOnMap("fac_main_gate") }
             )
             else -> NoticeBoardTab(
+                strings = strings,
                 announcements = announcements,
+                bookmarkedIds = bookmarkedIds,
                 searchQuery = searchQuery,
+                searchHistory = searchHistory,
                 onSearchChange = { searchQuery = it },
+                onSubmitSearch = { q -> if (q.isNotBlank()) onRecordSearch(q.trim()) },
+                onToggleBookmark = onToggleBookmark,
                 onLocateEventOnMap = onLocateEventOnMap,
                 onRouteToEvent = onRouteToEvent
             )
@@ -213,7 +250,9 @@ private fun FacilitiesDirectoryTab(
     bookmarkedIds: Set<String>,
     selectedCategory: String,
     searchQuery: String,
+    searchHistory: List<String>,
     onSearchChange: (String) -> Unit,
+    onSubmitSearch: (String) -> Unit,
     onSelectCategory: (String) -> Unit,
     onOpenDetail: (String) -> Unit,
     onToggleBookmark: (String) -> Unit,
@@ -250,11 +289,25 @@ private fun FacilitiesDirectoryTab(
                     }
                 },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSubmitSearch(searchQuery) }),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("facility_finder_search")
             )
+        }
+
+        if (searchHistory.isNotEmpty()) {
+            item {
+                RecentSearchChipsStrip(
+                    queries = searchHistory,
+                    onSelectQuery = { q ->
+                        onSearchChange(q)
+                        onSubmitSearch(q)
+                    }
+                )
+            }
         }
 
         item {
@@ -387,7 +440,9 @@ private fun DepartmentsDirectoryTab(
     strings: LocalizedStrings,
     departments: List<DepartmentEntity>,
     searchQuery: String,
+    searchHistory: List<String>,
     onSearchChange: (String) -> Unit,
+    onSubmitSearch: (String) -> Unit,
     onOpenDetail: (String) -> Unit,
     onLocateOnMap: (String) -> Unit
 ) {
@@ -411,12 +466,33 @@ private fun DepartmentsDirectoryTab(
                 onValueChange = onSearchChange,
                 placeholder = { Text("Search schools, courses, departments...") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                        }
+                    }
+                },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSubmitSearch(searchQuery) }),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("department_search_input")
             )
+        }
+
+        if (searchHistory.isNotEmpty()) {
+            item {
+                RecentSearchChipsStrip(
+                    queries = searchHistory,
+                    onSelectQuery = { q ->
+                        onSearchChange(q)
+                        onSubmitSearch(q)
+                    }
+                )
+            }
         }
 
         item {
@@ -950,13 +1026,19 @@ fun DepartmentDetailScreen(
 
 @Composable
 private fun NoticeBoardTab(
+    strings: LocalizedStrings,
     announcements: List<AnnouncementEntity>,
+    bookmarkedIds: Set<String>,
     searchQuery: String,
+    searchHistory: List<String>,
     onSearchChange: (String) -> Unit,
+    onSubmitSearch: (String) -> Unit,
+    onToggleBookmark: (String) -> Unit,
     onLocateEventOnMap: (AnnouncementEntity) -> Unit,
     onRouteToEvent: (AnnouncementEntity) -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf(CampusEventCategories.ALL) }
+    var selectedEventDetail by remember { mutableStateOf<AnnouncementEntity?>(null) }
     val runningCount = remember(announcements) { announcements.count { it.isRunningNow } }
     val filterOptions = remember(announcements) {
         (CampusEventCategories.filterChips + announcements.map { it.category }).distinct()
@@ -981,7 +1063,7 @@ private fun NoticeBoardTab(
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Surface(
@@ -1034,11 +1116,25 @@ private fun NoticeBoardTab(
                     }
                 },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSubmitSearch(searchQuery) }),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("notice_board_search")
             )
+        }
+
+        if (searchHistory.isNotEmpty()) {
+            item {
+                RecentSearchChipsStrip(
+                    queries = searchHistory,
+                    onSelectQuery = { q ->
+                        onSearchChange(q)
+                        onSubmitSearch(q)
+                    }
+                )
+            }
         }
 
         item {
@@ -1073,118 +1169,114 @@ private fun NoticeBoardTab(
             }
         } else {
             items(filtered, key = { it.id }) { ann ->
-                val posterFile = remember(ann.posterPath) {
-                    ann.posterPath?.let { File(it) }?.takeIf { it.exists() }
+                InstagramCampusPostCard(
+                    event = ann,
+                    isBookmarked = bookmarkedIds.contains(ann.facilityId),
+                    navigateLabel = strings.navigateHere,
+                    onOpenDetail = { selectedEventDetail = ann },
+                    onLocateOnMap = { onLocateEventOnMap(ann) },
+                    onRouteHere = { onRouteToEvent(ann) },
+                    onToggleBookmark = { onToggleBookmark(ann.facilityId) },
+                    modifier = Modifier.testTag("notice_board_card_${ann.id}")
+                )
+            }
+        }
+    }
+
+    if (selectedEventDetail != null) {
+        val ann = selectedEventDetail!!
+        AlertDialog(
+            onDismissRequest = { selectedEventDetail = null },
+            title = {
+                Column {
+                    Text(ann.category, style = MaterialTheme.typography.labelSmall, color = RoyalPurple, fontWeight = FontWeight.Bold)
+                    Text(ann.title, style = MaterialTheme.typography.titleLarge)
                 }
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("notice_board_card_${ann.id}"),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(
-                        width = if (ann.isRunningNow) 1.5.dp else 1.dp,
-                        color = if (ann.isRunningNow) ParkGreen else MaterialTheme.colorScheme.outline
-                    )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column {
-                        if (posterFile != null) {
-                            AsyncImage(
-                                model = posterFile,
-                                contentDescription = "${ann.title} event poster",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(180.dp)
-                                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (ann.isRunningNow) {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = ParkGreen.copy(alpha = 0.16f)
-                                        ) {
-                                            Text(
-                                                text = "RUNNING NOW",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = ParkGreen,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = RoyalPurple.copy(alpha = 0.12f)
-                                    ) {
-                                        Text(
-                                            text = ann.category,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = RoyalPurple,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = ann.dateLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            Text(ann.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(ann.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (ann.details.isNotBlank() && ann.details != ann.summary) {
-                                Text(ann.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Place, contentDescription = null, modifier = Modifier.size(15.dp), tint = NavyPrimary)
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(ann.locationName, style = MaterialTheme.typography.bodySmall, color = NavyPrimary, fontWeight = FontWeight.Medium)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(ann.timeLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { onLocateEventOnMap(ann) },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Map Event", style = MaterialTheme.typography.labelMedium)
-                                }
-                                Button(
-                                    onClick = { onRouteToEvent(ann) },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple)
-                                ) {
-                                    Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Navigate", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
+                    EventPosterImage(
+                        posterPath = ann.posterPath,
+                        facilityId = ann.facilityId,
+                        category = ann.category,
+                        contentDescription = "Poster for ${ann.title}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(210.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp), tint = NavyPrimary)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("${ann.dateLabel} • ${ann.timeLabel}", style = MaterialTheme.typography.labelMedium)
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Place, contentDescription = null, modifier = Modifier.size(16.dp), tint = RoyalPurple)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(ann.locationName, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Text(ann.details, style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    selectedEventDetail = null
+                    onRouteToEvent(ann)
+                }) {
+                    Text(strings.navigateHere)
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        selectedEventDetail = null
+                        onLocateEventOnMap(ann)
+                    }) {
+                        Text("Show on Map")
+                    }
+                    TextButton(onClick = { selectedEventDetail = null }) {
+                        Text("Close")
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun RecentSearchChipsStrip(
+    queries: List<String>,
+    onSelectQuery: (String) -> Unit
+) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(queries.take(6)) { query ->
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable { onSelectQuery(query) },
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(50)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.History,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = NavyPrimary
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = query,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
         }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,11 +22,15 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Bed
 import androidx.compose.material.icons.rounded.Biotech
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Class
+import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.LocalParking
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Park
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Restaurant
@@ -57,6 +62,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.i18n.AppLanguage
@@ -387,12 +393,12 @@ fun CampusBlueprintImage(
     modifier: Modifier = Modifier,
     contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.FillBounds
 ) {
-    val file = remember(customPath) {
-        customPath?.let { java.io.File(it) }?.takeIf { it.exists() }
+    val imageModel = remember(customPath) {
+        com.example.data.media.MediaStorageHelper.decodeImageModel(customPath)
     }
-    if (file != null) {
+    if (imageModel != null) {
         coil.compose.AsyncImage(
-            model = file,
+            model = imageModel,
             contentDescription = contentDescription,
             contentScale = contentScale,
             modifier = modifier
@@ -433,13 +439,13 @@ fun CampusPhotoImage(
     modifier: Modifier = Modifier,
     contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop
 ) {
-    val file = remember(imagePath) {
-        imagePath?.let { java.io.File(it) }?.takeIf { it.exists() }
+    val imageModel = remember(imagePath) {
+        com.example.data.media.MediaStorageHelper.decodeImageModel(imagePath)
     }
     val resId = remember(drawableName) { campusPhotoDrawableRes(drawableName) }
     when {
-        file != null -> coil.compose.AsyncImage(
-            model = file,
+        imageModel != null -> coil.compose.AsyncImage(
+            model = imageModel,
             contentDescription = contentDescription,
             contentScale = contentScale,
             modifier = modifier
@@ -462,5 +468,320 @@ fun CampusPhotoImage(
         }
     }
 }
+
+fun fallbackVenueDrawableRes(facilityId: String?, category: String?): Int = when (facilityId) {
+    "fac_amphitheatre" -> com.example.R.drawable.campus_photo_saugandhika
+    "fac_library", "fac_reva_library_west" -> com.example.R.drawable.campus_photo_central_library
+    "fac_reva_nest" -> com.example.R.drawable.campus_photo_eng_atrium
+    "fac_engineering" -> com.example.R.drawable.campus_photo_aerial_sunset
+    "fac_labs" -> com.example.R.drawable.campus_photo_eng_atrium
+    "fac_cv_raman_block" -> com.example.R.drawable.campus_photo_cv_raman
+    "fac_visvesvaraya_block" -> com.example.R.drawable.campus_photo_visvesvaraya
+    "fac_vivekananda_block" -> com.example.R.drawable.campus_photo_vivekananda_day
+    "fac_science_block" -> com.example.R.drawable.campus_photo_science_block
+    "fac_management", "fac_commerce" -> com.example.R.drawable.campus_photo_business_school
+    "fac_admin_office", "fac_brand_store", "fac_admin_garden" -> com.example.R.drawable.campus_photo_admin_block
+    "fac_main_gate", "fac_parking" -> com.example.R.drawable.campus_photo_main_gate
+    "fac_sports_ground", "fac_volleyball_court", "fac_basketball_court", "fac_playground" ->
+        com.example.R.drawable.campus_photo_campus_aerial
+    "fac_central_park" -> com.example.R.drawable.campus_photo_courtyard_panorama
+    else -> when (category) {
+        "Sports Event" -> com.example.R.drawable.campus_photo_campus_aerial
+        "Hackathons" -> com.example.R.drawable.campus_photo_eng_atrium
+        "Culture Programs" -> com.example.R.drawable.campus_photo_saugandhika
+        "Brand Events" -> com.example.R.drawable.campus_photo_admin_block
+        "College Events" -> com.example.R.drawable.campus_photo_central_library
+        else -> com.example.R.drawable.campus_photo_courtyard_panorama
+    }
+}
+
+@Composable
+fun EventPosterImage(
+    posterPath: String?,
+    facilityId: String?,
+    category: String?,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop
+) {
+    val imageModel = remember(posterPath) {
+        com.example.data.media.MediaStorageHelper.decodeImageModel(posterPath)
+    }
+    val fallbackRes = remember(facilityId, category) {
+        fallbackVenueDrawableRes(facilityId, category)
+    }
+    if (imageModel != null) {
+        coil.compose.SubcomposeAsyncImage(
+            model = imageModel,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier,
+            loading = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                )
+            },
+            error = {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(id = fallbackRes),
+                    contentDescription = contentDescription,
+                    contentScale = contentScale,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        )
+    } else {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = fallbackRes),
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier
+        )
+    }
+}
+
+@Composable
+fun InstagramCampusPostCard(
+    event: com.example.data.local.AnnouncementEntity,
+    isBookmarked: Boolean,
+    navigateLabel: String,
+    onOpenDetail: () -> Unit,
+    onLocateOnMap: () -> Unit,
+    onRouteHere: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hasCustomPoster = remember(event.posterPath) {
+        com.example.data.media.MediaStorageHelper.decodeImageModel(event.posterPath) != null
+    }
+    val headerIcon = remember(event.category) {
+        when (event.category) {
+            "Sports Event" -> Icons.Rounded.SportsSoccer
+            "Culture Programs" -> Icons.Rounded.TheaterComedy
+            "Hackathons" -> Icons.Rounded.Biotech
+            "Brand Events" -> Icons.Rounded.ShoppingBag
+            "College Events" -> Icons.Rounded.School
+            else -> Icons.Rounded.Place
+        }
+    }
+
+    androidx.compose.material3.Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { onOpenDetail() },
+        shape = RoundedCornerShape(20.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (event.isRunningNow) 1.5.dp else 1.dp,
+            color = if (event.isRunningNow) ParkGreen else MaterialTheme.colorScheme.outline
+        ),
+        elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Instagram-style Post Header (Avatar Ring + Venue & Category + Status Pill)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    if (event.isRunningNow) listOf(ParkGreen, RoyalPurple, CampusGold)
+                                    else listOf(NavyPrimary, RoyalPurple)
+                                )
+                            )
+                            .padding(2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = headerIcon,
+                                contentDescription = null,
+                                tint = RoyalPurple,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = event.locationName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${event.category} • ${event.dateLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+                if (event.isRunningNow) {
+                    Surface(color = ParkGreen, shape = RoundedCornerShape(50)) {
+                        Text(
+                            text = "LIVE NOW",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                } else {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = event.category,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            // Full-Width Edge-to-Edge Media Frame (Instagram Post Photo)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(272.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                EventPosterImage(
+                    posterPath = event.posterPath,
+                    facilityId = event.facilityId,
+                    category = event.category,
+                    contentDescription = "Event poster for ${event.title}",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+                if (!hasCustomPoster) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.56f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = "Venue View",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            // Instagram-Style Action Row (Map Pin, Details, Bookmark + Route Here CTA)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.IconButton(onClick = onLocateOnMap) {
+                        Icon(
+                            imageVector = Icons.Rounded.Map,
+                            contentDescription = "Pin event on map",
+                            tint = RoyalPurple
+                        )
+                    }
+                    androidx.compose.material3.IconButton(onClick = onOpenDetail) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = "View event details",
+                            tint = NavyPrimary
+                        )
+                    }
+                    androidx.compose.material3.IconButton(onClick = onToggleBookmark) {
+                        Icon(
+                            imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            contentDescription = "Bookmark venue",
+                            tint = if (isBookmarked) RoyalPurple else NavyPrimary
+                        )
+                    }
+                }
+
+                androidx.compose.material3.Button(
+                    onClick = onRouteHere,
+                    shape = RoundedCornerShape(50),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalPurple),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(end = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Directions,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(navigateLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Instagram-style Caption + Time Metadata
+            Column(
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = androidx.compose.ui.text.buildAnnotatedString {
+                        withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) {
+                            append(event.title)
+                        }
+                        append("  ")
+                        withStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                            append(event.summary)
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${event.timeLabel} • ${event.locationName}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = RoyalPurple,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
 
 

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,6 +80,7 @@ fun ProfileScreen(
     facilities: List<FacilityEntity>,
     bookmarkedIds: Set<String>,
     searchHistory: List<String>,
+    cloudSyncStatus: String = "Live Google Cloud Sync Active",
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onUpdateRouteSettings: ((RouteSettings) -> RouteSettings) -> Unit,
@@ -86,7 +88,9 @@ fun ProfileScreen(
     onRouteToFacility: (String) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onClearSearchHistory: () -> Unit,
+    onSearchFromHistory: (String) -> Unit = {},
     onOpenAdminDashboard: () -> Unit,
+    onSyncCloudNow: () -> Unit = {},
     onLogout: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -132,9 +136,11 @@ fun ProfileScreen(
                 currentLanguage = currentLanguage,
                 bookmarkCount = bookmarkedFacilities.size,
                 historyCount = searchHistory.size,
+                cloudSyncStatus = cloudSyncStatus,
                 onSelectLanguage = onSelectLanguage,
                 onOpenSavedTab = { selectedTab = 1 },
                 onOpenAdminDashboard = onOpenAdminDashboard,
+                onSyncCloudNow = onSyncCloudNow,
                 onLogout = onLogout
             )
             1 -> ProfileSavedAndHistoryTab(
@@ -144,7 +150,8 @@ fun ProfileScreen(
                 onOpenFacilityDetail = onOpenFacilityDetail,
                 onRouteToFacility = onRouteToFacility,
                 onRemoveBookmark = onToggleBookmark,
-                onClearHistory = onClearSearchHistory
+                onClearHistory = onClearSearchHistory,
+                onSearchFromHistory = onSearchFromHistory
             )
             else -> ProfileSettingsTab(
                 strings = strings,
@@ -166,9 +173,11 @@ private fun ProfileMyInfoTab(
     currentLanguage: AppLanguage,
     bookmarkCount: Int,
     historyCount: Int,
+    cloudSyncStatus: String,
     onSelectLanguage: (AppLanguage) -> Unit,
     onOpenSavedTab: () -> Unit,
     onOpenAdminDashboard: () -> Unit,
+    onSyncCloudNow: () -> Unit,
     onLogout: () -> Unit
 ) {
     LazyColumn(
@@ -224,10 +233,12 @@ private fun ProfileMyInfoTab(
                                 color = com.example.ui.theme.ParkGreen.copy(alpha = 0.14f)
                             ) {
                                 Text(
-                                    text = "Stay Signed In",
+                                    text = cloudSyncStatus,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = com.example.ui.theme.ParkGreen,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -309,49 +320,57 @@ private fun ProfileMyInfoTab(
             }
         }
 
-        // Role-Protected Admin Dashboard Card
-        item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (session.isAdmin) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-                    else MaterialTheme.colorScheme.surface
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+        // Admin-Only Dashboard & Cloud Sync Controls (completely hidden for normal users)
+        if (session.isAdmin) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = RoyalPurple, modifier = Modifier.size(28.dp))
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(strings.adminDashboard, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = if (session.isAdmin) "Manage facilities, departments, FAQs, events & users"
-                                else "Sign in with Admin role (admin@reva.edu.in) to access CRUD tools",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = RoyalPurple, modifier = Modifier.size(28.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(strings.adminDashboard, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Manage & sync facilities, events, photos, construction & map across all devices",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onOpenAdminDashboard,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
+                            modifier = Modifier.testTag("profile_open_admin_button")
+                        ) {
+                            Text("Open")
                         }
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = onOpenAdminDashboard,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
-                        modifier = Modifier.testTag("profile_open_admin_button")
-                    ) {
-                        Text("Open")
-                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onSyncCloudNow,
+                    modifier = Modifier.fillMaxWidth().testTag("profile_sync_cloud_button"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Push / Verify Campus Cloud Sync", fontWeight = FontWeight.SemiBold, color = NavyPrimary)
                 }
             }
         }
@@ -413,7 +432,8 @@ private fun ProfileSavedAndHistoryTab(
     onOpenFacilityDetail: (String) -> Unit,
     onRouteToFacility: (String) -> Unit,
     onRemoveBookmark: (String) -> Unit,
-    onClearHistory: () -> Unit
+    onClearHistory: () -> Unit,
+    onSearchFromHistory: (String) -> Unit
 ) {
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -500,7 +520,11 @@ private fun ProfileSavedAndHistoryTab(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSearchFromHistory(query) }
+                        .testTag("profile_history_item_$query")
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -508,7 +532,12 @@ private fun ProfileSavedAndHistoryTab(
                     ) {
                         Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp), tint = NavyPrimary)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text(query, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = query,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(Icons.Rounded.Search, contentDescription = "Search again", modifier = Modifier.size(18.dp), tint = RoyalPurple)
                     }
                 }
             }

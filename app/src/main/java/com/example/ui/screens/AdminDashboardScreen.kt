@@ -336,7 +336,7 @@ fun AdminDashboardScreen(
 
                 2 -> items(announcements, key = { it.id }) { ann ->
                     val posterFile = remember(ann.posterPath) {
-                        ann.posterPath?.let { File(it) }?.takeIf { it.exists() }
+                        com.example.data.media.MediaStorageHelper.decodeImageModel(ann.posterPath)
                     }
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -954,7 +954,7 @@ private fun AnnouncementEditorDialog(
                 // Admin-Only Event Poster Upload
                 Text("Event Poster (Admin Upload)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = NavyPrimary)
                 val existingFile = remember(existingPosterPath) {
-                    existingPosterPath?.let { File(it) }?.takeIf { it.exists() }
+                    com.example.data.media.MediaStorageHelper.decodeImageModel(existingPosterPath)
                 }
                 if (pickedPosterUri != null || existingFile != null) {
                     Box(

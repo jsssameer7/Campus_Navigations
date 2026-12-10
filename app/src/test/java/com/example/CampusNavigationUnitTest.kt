@@ -158,4 +158,50 @@ class CampusNavigationUnitTest {
             assertTrue("Missing drawableName for ${photo.id}", !photo.drawableName.isNullOrBlank())
         }
     }
+
+    @Test
+    fun `cloud mappers omit id key, enforce campusId, and handle base64 media cleanly`() {
+        val facility = CampusSeedData.facilities.first()
+        val createMap = com.example.data.cloud.CloudMappers.facilityWriteMap(
+            facility = facility,
+            updatedBy = "admin_uid_1",
+            isCreate = true
+        )
+        assertTrue(!createMap.containsKey("id"))
+        assertEquals(com.example.data.cloud.REVA_CAMPUS_ID, createMap["campusId"])
+        assertTrue(createMap.containsKey("createdAt"))
+        assertTrue(createMap.containsKey("updatedAt"))
+
+        val updateMap = com.example.data.cloud.CloudMappers.facilityWriteMap(
+            facility = facility,
+            updatedBy = "admin_uid_1",
+            isCreate = false
+        )
+        assertTrue(!updateMap.containsKey("campusId"))
+        assertTrue(!updateMap.containsKey("createdAt"))
+
+        val announcement = CampusSeedData.announcements.first()
+        val annWithBase64 = com.example.data.cloud.CloudMappers.announcementWriteMap(
+            announcement = announcement,
+            posterBase64 = "${com.example.data.cloud.DATA_BASE64_PREFIX}AAAA",
+            updatedBy = "admin_uid_1",
+            isCreate = true
+        )
+        assertEquals("AAAA", annWithBase64["posterBase64"])
+
+        val cloudAnn = com.example.data.cloud.CloudAnnouncement(
+            id = "ann_cloud_1",
+            title = "Cloud Synced Event",
+            posterBase64 = "BBBB",
+            runningNow = true
+        )
+        val roomAnn = cloudAnn.toRoomEntity()
+        assertEquals("${com.example.data.cloud.DATA_BASE64_PREFIX}BBBB", roomAnn.posterPath)
+        assertTrue(roomAnn.isRunningNow)
+
+        assertEquals(
+            "doc_with_spaces",
+            com.example.data.cloud.CloudMappers.sanitizeId("doc with spaces")
+        )
+    }
 }

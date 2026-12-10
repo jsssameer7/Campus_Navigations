@@ -1,0 +1,425 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Hardened Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email is string &&
+             request.auth.token.email.lower() == 'jss.shameena@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidMapCoord(v) {
+      return v is number && v >= 0 && v <= 1;
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+             data.role in ['STUDENT', 'VISITOR', 'ADMIN'] &&
+             data.languageCode in ['en', 'kn', 'te', 'hi'];
+    }
+
+    function isValidAdminGrant(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128;
+    }
+
+    function isValidBookmark(data) {
+      return data.facilityId is string && data.facilityId.size() >= 1 && data.facilityId.size() <= 128;
+    }
+
+    function isValidSearchHistory(data) {
+      return data.query is string && data.query.size() >= 2 && data.query.size() <= 120;
+    }
+
+    function isValidFacility(data) {
+      return data.campusId == 'REVA001' &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             data.building is string && data.building.size() <= 160 &&
+             data.locationLabel is string && data.locationLabel.size() <= 240 &&
+             data.description is string && data.description.size() <= 2000 &&
+             data.operatingHours is string && data.operatingHours.size() <= 240 &&
+             data.amenitiesCsv is string && data.amenitiesCsv.size() <= 1000 &&
+             isValidMapCoord(data.mapX) &&
+             isValidMapCoord(data.mapY) &&
+             (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             data.popular is bool &&
+             data.sampleData is bool &&
+             data.deleted is bool &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidDepartment(data) {
+      return data.campusId == 'REVA001' &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+             data.schoolBlock is string && data.schoolBlock.size() <= 160 &&
+             data.description is string && data.description.size() <= 2000 &&
+             data.coursesCsv is string && data.coursesCsv.size() <= 1500 &&
+             data.facultyCsv is string && data.facultyCsv.size() <= 1500 &&
+             data.buildingLocation is string && data.buildingLocation.size() <= 240 &&
+             data.contactInfo is string && data.contactInfo.size() <= 300 &&
+             data.facilityId is string && data.facilityId.size() <= 128 &&
+             data.sampleData is bool &&
+             data.deleted is bool &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidFaq(data) {
+      return data.campusId == 'REVA001' &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             data.question is string && data.question.size() >= 1 && data.question.size() <= 400 &&
+             data.answer is string && data.answer.size() >= 1 && data.answer.size() <= 3000 &&
+             data.keywords is string && data.keywords.size() <= 500 &&
+             data.deleted is bool &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.campusId == 'REVA001' &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             data.summary is string && data.summary.size() <= 600 &&
+             data.details is string && data.details.size() <= 3000 &&
+             data.dateLabel is string && data.dateLabel.size() <= 80 &&
+             data.timeLabel is string && data.timeLabel.size() <= 80 &&
+             data.locationName is string && data.locationName.size() <= 160 &&
+             data.facilityId is string && data.facilityId.size() <= 128 &&
+             data.featured is bool &&
+             data.runningNow is bool &&
+             (!('posterBase64' in data) || (data.posterBase64 is string && data.posterBase64.size() <= 450000)) &&
+             (!('mapX' in data) || isValidMapCoord(data.mapX)) &&
+             (!('mapY' in data) || isValidMapCoord(data.mapY)) &&
+             data.deleted is bool &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidConstructionZone(data) {
+      return data.campusId == 'REVA001' &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.description is string && data.description.size() <= 1500 &&
+             data.severity in ['BLOCKED', 'CAUTION', 'DETOUR'] &&
+             isValidMapCoord(data.mapX) &&
+             isValidMapCoord(data.mapY) &&
+             data.expectedEndDate is string && data.expectedEndDate.size() <= 80 &&
+             data.active is bool &&
+             data.deleted is bool &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidCampusPhoto(data) {
+      return data.campusId == 'REVA001' &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.caption is string && data.caption.size() <= 800 &&
+             data.facilityId is string && data.facilityId.size() >= 1 && data.facilityId.size() <= 128 &&
+             data.placeName is string && data.placeName.size() >= 1 && data.placeName.size() <= 160 &&
+             isValidMapCoord(data.mapX) &&
+             isValidMapCoord(data.mapY) &&
+             (!('drawableName' in data) || (data.drawableName is string && data.drawableName.size() <= 120)) &&
+             (!('imageBase64' in data) || (data.imageBase64 is string && data.imageBase64.size() <= 450000)) &&
+             data.deleted is bool &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidCampusMapConfig(data) {
+      return data.campusId == 'REVA001' &&
+             (!('customBlueprintBase64' in data) || (data.customBlueprintBase64 is string && data.customBlueprintBase64.size() <= 450000)) &&
+             data.blueprintAspectRatio is number && data.blueprintAspectRatio > 0.1 && data.blueprintAspectRatio < 10.0 &&
+             data.mapTitle is string && data.mapTitle.size() >= 1 && data.mapTitle.size() <= 160 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    // --- Collection Rules ---
+
+    // User Profiles & User-Scoped Subcollections
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'email', 'fullName', 'role', 'languageCode', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'fullName', 'role', 'languageCode', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidUserProfile(incoming()) &&
+                       (incoming().role in ['STUDENT', 'VISITOR'] || isAdmin());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'languageCode', 'updatedAt'])) ||
+                         (request.auth.uid == userId && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'languageCode', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /bookmarks/{facilityId} {
+        allow get: if isOwner(userId) && isValidId(facilityId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(facilityId) &&
+                         incoming().facilityId == facilityId &&
+                         incoming().keys().hasAll(['facilityId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['facilityId', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidBookmark(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(facilityId);
+      }
+
+      match /search_history/{historyId} {
+        allow get: if isOwner(userId) && isValidId(historyId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(historyId) &&
+                         incoming().keys().hasAll(['query', 'createdAt']) &&
+                         incoming().keys().hasOnly(['query', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidSearchHistory(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(historyId);
+      }
+    }
+
+    // Trusted Admins Registry
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(uid) &&
+                       incoming().uid == uid &&
+                       incoming().grantedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidAdminGrant(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // Shared Campus Collections (Readable by signed-in campus users via campusId=='REVA001', Writable by Admins ONLY)
+    match /facilities/{facilityId} {
+      allow get: if isSignedIn() && isValidId(facilityId) && (resource == null || resource.data.campusId == 'REVA001');
+      allow list: if isSignedIn() && resource.data.campusId == 'REVA001';
+
+      allow create: if isAdmin() &&
+                       isValidId(facilityId) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['campusId', 'name', 'category', 'building', 'locationLabel', 'description', 'operatingHours', 'amenitiesCsv', 'mapX', 'mapY', 'popular', 'sampleData', 'deleted', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['campusId', 'name', 'category', 'building', 'locationLabel', 'description', 'operatingHours', 'amenitiesCsv', 'mapX', 'mapY', 'latitude', 'longitude', 'popular', 'sampleData', 'deleted', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidFacility(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(facilityId) &&
+                       isValidFacility(incoming()) &&
+                       incoming().campusId == existing().campusId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedBy == request.auth.uid &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'building', 'locationLabel', 'description', 'operatingHours', 'amenitiesCsv', 'mapX', 'mapY', 'latitude', 'longitude', 'popular', 'sampleData', 'deleted', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(facilityId);
+    }
+
+    match /departments/{departmentId} {
+      allow get: if isSignedIn() && isValidId(departmentId) && (resource == null || resource.data.campusId == 'REVA001');
+      allow list: if isSignedIn() && resource.data.campusId == 'REVA001';
+
+      allow create: if isAdmin() &&
+                       isValidId(departmentId) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['campusId', 'name', 'schoolBlock', 'description', 'coursesCsv', 'facultyCsv', 'buildingLocation', 'contactInfo', 'facilityId', 'sampleData', 'deleted', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['campusId', 'name', 'schoolBlock', 'description', 'coursesCsv', 'facultyCsv', 'buildingLocation', 'contactInfo', 'facilityId', 'sampleData', 'deleted', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidDepartment(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(departmentId) &&
+                       isValidDepartment(incoming()) &&
+                       incoming().campusId == existing().campusId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedBy == request.auth.uid &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'schoolBlock', 'description', 'coursesCsv', 'facultyCsv', 'buildingLocation', 'contactInfo', 'facilityId', 'sampleData', 'deleted', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(departmentId);
+    }
+
+    match /faqs/{faqId} {
+      allow get: if isSignedIn() && isValidId(faqId) && (resource == null || resource.data.campusId == 'REVA001');
+      allow list: if isSignedIn() && resource.data.campusId == 'REVA001';
+
+      allow create: if isAdmin() &&
+                       isValidId(faqId) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['campusId', 'category', 'question', 'answer', 'keywords', 'deleted', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['campusId', 'category', 'question', 'answer', 'keywords', 'deleted', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidFaq(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(faqId) &&
+                       isValidFaq(incoming()) &&
+                       incoming().campusId == existing().campusId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedBy == request.auth.uid &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['category', 'question', 'answer', 'keywords', 'deleted', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(faqId);
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId) && (resource == null || resource.data.campusId == 'REVA001');
+      allow list: if isSignedIn() && resource.data.campusId == 'REVA001';
+
+      allow create: if isAdmin() &&
+                       isValidId(announcementId) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['campusId', 'title', 'category', 'summary', 'details', 'dateLabel', 'timeLabel', 'locationName', 'facilityId', 'featured', 'runningNow', 'deleted', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['campusId', 'title', 'category', 'summary', 'details', 'dateLabel', 'timeLabel', 'locationName', 'facilityId', 'featured', 'runningNow', 'posterBase64', 'mapX', 'mapY', 'deleted', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidAnnouncement(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(announcementId) &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().campusId == existing().campusId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedBy == request.auth.uid &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'summary', 'details', 'dateLabel', 'timeLabel', 'locationName', 'facilityId', 'featured', 'runningNow', 'posterBase64', 'mapX', 'mapY', 'deleted', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    match /construction_zones/{zoneId} {
+      allow get: if isSignedIn() && isValidId(zoneId) && (resource == null || resource.data.campusId == 'REVA001');
+      allow list: if isSignedIn() && resource.data.campusId == 'REVA001';
+
+      allow create: if isAdmin() &&
+                       isValidId(zoneId) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['campusId', 'title', 'description', 'severity', 'mapX', 'mapY', 'expectedEndDate', 'active', 'deleted', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['campusId', 'title', 'description', 'severity', 'mapX', 'mapY', 'expectedEndDate', 'active', 'deleted', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidConstructionZone(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(zoneId) &&
+                       isValidConstructionZone(incoming()) &&
+                       incoming().campusId == existing().campusId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedBy == request.auth.uid &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'severity', 'mapX', 'mapY', 'expectedEndDate', 'active', 'deleted', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(zoneId);
+    }
+
+    match /campus_photos/{photoId} {
+      allow get: if isSignedIn() && isValidId(photoId) && (resource == null || resource.data.campusId == 'REVA001');
+      allow list: if isSignedIn() && resource.data.campusId == 'REVA001';
+
+      allow create: if isAdmin() &&
+                       isValidId(photoId) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['campusId', 'title', 'caption', 'facilityId', 'placeName', 'mapX', 'mapY', 'deleted', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['campusId', 'title', 'caption', 'facilityId', 'placeName', 'mapX', 'mapY', 'drawableName', 'imageBase64', 'deleted', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidCampusPhoto(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(photoId) &&
+                       isValidCampusPhoto(incoming()) &&
+                       incoming().campusId == existing().campusId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedBy == request.auth.uid &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption', 'facilityId', 'placeName', 'mapX', 'mapY', 'drawableName', 'imageBase64', 'deleted', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(photoId);
+    }
+
+    match /campus_map_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId) && (resource == null || resource.data.campusId == 'REVA001');
+      allow list: if isSignedIn() && resource.data.campusId == 'REVA001';
+
+      allow create: if isAdmin() &&
+                       isValidId(configId) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['campusId', 'blueprintAspectRatio', 'mapTitle', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['campusId', 'customBlueprintBase64', 'blueprintAspectRatio', 'mapTitle', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidCampusMapConfig(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(configId) &&
+                       isValidCampusMapConfig(incoming()) &&
+                       incoming().campusId == existing().campusId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedBy == request.auth.uid &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['customBlueprintBase64', 'blueprintAspectRatio', 'mapTitle', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+  }
+}

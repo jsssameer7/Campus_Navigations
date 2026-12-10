@@ -38,6 +38,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -54,6 +56,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.GpsNotFixed
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -81,6 +84,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -106,11 +110,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import coil.compose.AsyncImage
 import com.example.data.i18n.LocalizedStrings
 import com.example.data.local.AnnouncementEntity
 import com.example.data.local.CampusCategories
@@ -126,6 +130,7 @@ import com.example.data.routing.TurnDirection
 import com.example.ui.components.CampusBlueprintImage
 import com.example.ui.components.CampusPhotoImage
 import com.example.ui.components.CategoryBadgePill
+import com.example.ui.components.EventPosterImage
 import com.example.ui.components.categoryColor
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.AlertCoral
@@ -136,7 +141,7 @@ import com.example.ui.theme.ParkGreen
 import com.example.ui.theme.RoyalPurple
 import com.example.viewmodel.CampusViewModel
 import com.example.viewmodel.MapViewMode
-import java.io.File
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private const val FILTER_EVENTS = "Events"
@@ -183,7 +188,10 @@ fun CampusMapScreen(
     onRouteToPhoto: (CampusPhotoEntity) -> Unit,
     onStartLiveTracking: (Boolean) -> Unit,
     onStopLiveTracking: () -> Unit,
-    onUseLiveLocationOrigin: () -> Unit
+    onUseLiveLocationOrigin: () -> Unit,
+    searchHistory: List<String> = emptyList(),
+    onRecordSearch: (String) -> Unit = {},
+    showBookmarkActions: Boolean = true
 ) {
     val context = LocalContext.current
     var zoom by remember { mutableFloatStateOf(1.15f) }
@@ -194,6 +202,14 @@ fun CampusMapScreen(
     var showLegendDialog by remember { mutableStateOf(false) }
     var offCampusCardDismissed by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(searchFilter) {
+        val trimmed = searchFilter.trim()
+        if (trimmed.length >= 3) {
+            delay(950)
+            onRecordSearch(trimmed)
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -907,14 +923,26 @@ fun CampusMapScreen(
                             visibleConstructions = visibleConstructions,
                             bookmarkedIds = bookmarkedIds,
                             searchFilter = searchFilter,
+                            searchHistory = searchHistory,
+                            showBookmarkActions = showBookmarkActions,
                             selectedCategory = mapFilterCategory,
                             searchFocusRequester = searchFocusRequester,
                             onSearchChange = { searchFilter = it },
+                            onSubmitSearch = { q -> if (q.isNotBlank()) onRecordSearch(q.trim()) },
                             onCategorySelect = { mapFilterCategory = it },
-                            onSelectFacility = onSelectFacility,
-                            onSelectEvent = onSelectEvent,
+                            onSelectFacility = { id ->
+                                if (id != null && searchFilter.isNotBlank()) onRecordSearch(searchFilter.trim())
+                                onSelectFacility(id)
+                            },
+                            onSelectEvent = { id ->
+                                if (id != null && searchFilter.isNotBlank()) onRecordSearch(searchFilter.trim())
+                                onSelectEvent(id)
+                            },
                             onSelectConstruction = onSelectConstruction,
-                            onSelectPhoto = onSelectPhoto,
+                            onSelectPhoto = { id ->
+                                if (id != null && searchFilter.isNotBlank()) onRecordSearch(searchFilter.trim())
+                                onSelectPhoto(id)
+                            },
                             onOpenDetail = onOpenFacilityDetail,
                             onToggleBookmark = onToggleBookmark,
                             onRouteHere = onRouteToFacility,
@@ -1014,9 +1042,12 @@ private fun ExploreBottomSheetContent(
     visibleConstructions: List<ConstructionZoneEntity>,
     bookmarkedIds: Set<String>,
     searchFilter: String,
+    searchHistory: List<String>,
+    showBookmarkActions: Boolean,
     selectedCategory: String,
     searchFocusRequester: FocusRequester,
     onSearchChange: (String) -> Unit,
+    onSubmitSearch: (String) -> Unit,
     onCategorySelect: (String) -> Unit,
     onSelectFacility: (String?) -> Unit,
     onSelectEvent: (String?) -> Unit,
@@ -1117,20 +1148,17 @@ private fun ExploreBottomSheetContent(
                         }
                     }
 
-                    val posterFile = remember(selectedEvent.posterPath) {
-                        selectedEvent.posterPath?.let { File(it) }?.takeIf { it.exists() }
-                    }
-                    if (posterFile != null) {
-                        AsyncImage(
-                            model = posterFile,
-                            contentDescription = "Event poster for ${selectedEvent.title}",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(110.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                        )
-                    }
+                    EventPosterImage(
+                        posterPath = selectedEvent.posterPath,
+                        facilityId = selectedEvent.facilityId,
+                        category = selectedEvent.category,
+                        contentDescription = "Event poster for ${selectedEvent.title}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(126.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                    )
 
                     Text(
                         text = "${selectedEvent.dateLabel} • ${selectedEvent.timeLabel} • ${selectedEvent.locationName}",
@@ -1213,12 +1241,14 @@ private fun ExploreBottomSheetContent(
                     ) {
                         CategoryBadgePill(selectedFacility.category)
                         Row {
-                            IconButton(onClick = { onToggleBookmark(selectedFacility.id) }, modifier = Modifier.size(36.dp)) {
-                                Icon(
-                                    if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                    contentDescription = "Bookmark",
-                                    tint = if (isBookmarked) RoyalPurple else NavyPrimary
-                                )
+                            if (showBookmarkActions) {
+                                IconButton(onClick = { onToggleBookmark(selectedFacility.id) }, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                        contentDescription = "Bookmark",
+                                        tint = if (isBookmarked) RoyalPurple else NavyPrimary
+                                    )
+                                }
                             }
                             IconButton(onClick = { onSelectFacility(null) }, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Deselect building")
@@ -1287,7 +1317,16 @@ private fun ExploreBottomSheetContent(
                 onValueChange = onSearchChange,
                 placeholder = { Text("Search or re-search college map...", style = MaterialTheme.typography.bodySmall) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (searchFilter.isNotEmpty()) {
+                        IconButton(onClick = { onSearchChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSubmitSearch(searchFilter) }),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .weight(1f)
@@ -1300,6 +1339,32 @@ private fun ExploreBottomSheetContent(
                 modifier = Modifier.height(52.dp)
             ) {
                 Icon(Icons.Rounded.OpenInNew, contentDescription = "Google Maps", modifier = Modifier.size(18.dp))
+            }
+        }
+
+        if (searchFilter.isBlank() && searchHistory.isNotEmpty() && selectedFacility == null && selectedEvent == null && selectedConstruction == null && selectedPhoto == null) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(searchHistory.take(5)) { query ->
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                onSearchChange(query)
+                                onSubmitSearch(query)
+                            },
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(13.dp), tint = NavyPrimary)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(query, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
         }
 
@@ -1358,9 +1423,6 @@ private fun ExploreBottomSheetContent(
 
                     FILTER_EVENTS -> {
                         items(mappedEvents, key = { it.id }) { ev ->
-                            val posterFile = remember(ev.posterPath) {
-                                ev.posterPath?.let { File(it) }?.takeIf { it.exists() }
-                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1369,23 +1431,16 @@ private fun ExploreBottomSheetContent(
                                     .padding(horizontal = 8.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (posterFile != null) {
-                                    AsyncImage(
-                                        model = posterFile,
-                                        contentDescription = ev.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Event,
-                                        contentDescription = null,
-                                        tint = if (ev.isRunningNow) ParkGreen else RoyalPurple,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
+                                EventPosterImage(
+                                    posterPath = ev.posterPath,
+                                    facilityId = ev.facilityId,
+                                    category = ev.category,
+                                    contentDescription = ev.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(

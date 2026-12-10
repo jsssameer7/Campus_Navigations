@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_reva_campus_fg"
+        android:drawable="@drawable/ic_reva_app_icon"
         android:gravity="center" />
 </layer-list>
