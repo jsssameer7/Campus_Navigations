@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>REVA Campus — Campus Navigation &amp; Discovery</title>
+  <style>
+    :root {
+      --navy: #0f2557;
+      --purple: #5b3cc4;
+      --gold: #f59e0b;
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #4b5563;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    header {
+      background: linear-gradient(135deg, var(--navy) 0%, #1d3a8a 60%, var(--purple) 100%);
+      color: #ffffff;
+      padding: 3.5rem 1.25rem 4rem;
+      text-align: center;
+    }
+    .container {
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 0 1.25rem;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 999px;
+      padding: 0.35rem 0.9rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      margin-bottom: 1rem;
+    }
+    h1 {
+      font-size: clamp(2rem, 4.5vw, 3rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.5rem;
+    }
+    .tagline {
+      color: #fde68a;
+      font-weight: 700;
+      font-size: 1.1rem;
+      margin-bottom: 0.9rem;
+    }
+    .subtitle {
+      max-width: 680px;
+      margin: 0 auto 2rem;
+      color: rgba(255, 255, 255, 0.9);
+      font-size: 1.02rem;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+      justify-content: center;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.85rem 1.4rem;
+      border-radius: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); opacity: 0.95; }
+    .btn-primary { background: var(--gold); color: #111827; }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.15);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+    main { padding: 2.5rem 0 4rem; }
+    .section-title {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: var(--navy);
+      margin-bottom: 1.1rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2.5rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.35rem;
+      box-shadow: 0 2px 10px rgba(15, 37, 87, 0.04);
+    }
+    .card h3 {
+      font-size: 1.05rem;
+      color: var(--navy);
+      margin-bottom: 0.45rem;
+    }
+    .card p { color: var(--muted); font-size: 0.93rem; }
+    .preview-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 1.5rem;
+      margin-bottom: 2.5rem;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.25rem;
+      align-items: center;
+    }
+    @media (min-width: 760px) {
+      .preview-box { grid-template-columns: 1.1fr 0.9fr; }
+    }
+    .preview-box img {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+    .tech-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 1rem;
+    }
+    .pill {
+      background: #eef2ff;
+      color: var(--navy);
+      border-radius: 999px;
+      padding: 0.35rem 0.75rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .notice {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #78350f;
+      border-radius: 14px;
+      padding: 1rem 1.25rem;
+      font-size: 0.92rem;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 1.5rem 1.25rem;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.88rem;
+      background: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <div class="badge">REVA UNIVERSITY • ANDROID APP &amp; CLOUD NAVIGATION</div>
+      <h1>REVA Campus</h1>
+      <p class="tagline">Find. Explore. Connect.</p>
+      <p class="subtitle">
+        Interactive campus blueprint map, Dijkstra turn-by-turn walking routes with live construction detours,
+        live Notice Board event posters, multilingual support, and Google Cloud Firestore real-time sync.
+      </p>
+      <div class="cta-row">
+        <a id="apk-download-btn" class="btn btn-primary" href="./reva-campus.apk" download>
+          Download Android APK
+        </a>
+        <a class="btn btn-secondary" href="./REVA_Campus_Presentation.pdf" target="_blank" rel="noopener">
+          View Project Presentation (PDF)
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="preview-box">
+      <div>
+        <h2 class="section-title">Interactive Campus Map &amp; Route Engine</h2>
+        <p style="color: var(--muted); margin-bottom: 0.75rem;">
+          Built natively in Kotlin and Jetpack Compose for Android devices. Visitors can browse the campus map
+          and turn-by-turn routes immediately, while signed-in Google users receive real-time campus updates,
+          saved bookmarks, search history, and role-based Admin CMS management.
+        </p>
+        <div class="tech-pills">
+          <span class="pill">Kotlin &amp; Jetpack Compose</span>
+          <span class="pill">Material 3</span>
+          <span class="pill">Cloud Firestore</span>
+          <span class="pill">Google Sign-In</span>
+          <span class="pill">Room SQLite Cache</span>
+          <span class="pill">EN / KN / TE / HI</span>
+        </div>
+      </div>
+      <div>
+        <img
+          src="./assets/reva_campus_blueprint.png"
+          alt="REVA University Campus Blueprint"
+          onerror="this.style.display='none'"
+        />
+      </div>
+    </section>
+
+    <h2 class="section-title">Core Capabilities</h2>
+    <section class="grid">
+      <article class="card">
+        <h3>Smart Campus Routing</h3>
+        <p>Dijkstra walking pathfinder supporting Quickest, Shaded, and Accessible routes with live GPS tracking and automatic construction-zone detours.</p>
+      </article>
+      <article class="card">
+        <h3>Real-Time Notice Board</h3>
+        <p>Publish live campus events, hackathons, sports updates, and uploaded event posters pinned straight to campus map coordinates.</p>
+      </article>
+      <article class="card">
+        <h3>Discover &amp; Campus Gallery</h3>
+        <p>Searchable facility and department directory paired with Instagram-style tagged campus landmark photography and bookmarks.</p>
+      </article>
+      <article class="card">
+        <h3>Multilingual &amp; FAQ Assistant</h3>
+        <p>Switch seamlessly across English, Kannada, Telugu, and Hindi, with grounded Q&amp;A support for students and campus visitors.</p>
+      </article>
+      <article class="card">
+        <h3>Role-Protected Admin CMS</h3>
+        <p>Admins can manage facilities, constructions, events, map blueprints, photos, and promote co-admins by Google account or email invite.</p>
+      </article>
+      <article class="card">
+        <h3>Zero-Trust Cloud Sync</h3>
+        <p>Secured with Google Credential Manager authentication and strict Firestore Security Rules keeping campus data consistent across all devices.</p>
+      </article>
+    </section>
+
+    <div class="notice">
+      <strong>About GitHub Pages Hosting:</strong> GitHub Pages serves static websites and downloadable release files.
+      Android <code>.apk</code> applications run natively on Android devices or emulators—use the
+      <strong>Download Android APK</strong> button above (built automatically by GitHub Actions) to install the app on an Android phone.
+    </div>
+  </main>
+
+  <footer>
+    REVA Campus Navigation &amp; Discovery System • Bengaluru, India
+  </footer>
+</body>
+</html>

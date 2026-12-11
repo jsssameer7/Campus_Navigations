@@ -591,3 +591,145 @@ test("Regression: Admin check-before-write (get on missing doc then set + partia
   await assertFails(studentDb.collection("announcements").doc("ann_other_campus").get());
 });
 
+test("Email-based admin invites pre-approve friend, allow claiming admins/{uid}, block spoofed unverified emails, and support revocation", async () => {
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, {
+      email: ADMIN_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+
+  const friendEmail = "basavarajbgowda0@gmail.com";
+  const friendUid = "FriendUidMixedCase123";
+  const ts = pastDate(5000);
+
+  // Non-admin cannot create an invite
+  const studentDb = testEnv
+    .authenticatedContext(STUDENT_UID, {
+      email: "regular@reva.edu.in",
+      email_verified: true,
+    })
+    .firestore();
+  await assertFails(
+    studentDb.collection("admin_invites").doc(friendEmail).set({
+      email: friendEmail,
+      grantedBy: STUDENT_UID,
+      createdAt: ts,
+    })
+  );
+
+  // Admin creates verified email admin invite
+  await assertSucceeds(
+    adminDb.collection("admin_invites").doc(friendEmail).set({
+      email: friendEmail,
+      grantedBy: ADMIN_UID,
+      createdAt: ts,
+    })
+  );
+
+  // Unverified spoof account with friend's email cannot claim or act as admin
+  const spoofFriendDb = testEnv
+    .authenticatedContext("spoof_friend_uid", {
+      email: friendEmail,
+      email_verified: false,
+    })
+    .firestore();
+  await assertFails(spoofFriendDb.collection("admin_invites").doc(friendEmail).get());
+  await assertFails(
+    spoofFriendDb.collection("faqs").doc("faq_spoof_friend").set({
+      campusId: CAMPUS_ID,
+      category: "General",
+      question: "Q",
+      answer: "A",
+      keywords: "k",
+      deleted: false,
+      updatedBy: "spoof_friend_uid",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Verified friend signs in, reads their invite, creates ADMIN user profile, claims admins/{uid}, and writes campus FAQ
+  const friendDb = testEnv
+    .authenticatedContext(friendUid, {
+      email: "BasavarajBGowda0@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  const inviteSnap = await assertSucceeds(friendDb.collection("admin_invites").doc(friendEmail).get());
+  if (!inviteSnap.exists) {
+    throw new Error("Expected admin_invites document to be readable by invited verified friend");
+  }
+
+  await assertSucceeds(
+    friendDb.collection("users").doc(friendUid).set({
+      userId: friendUid,
+      email: friendEmail,
+      fullName: "Basavaraj B gowda",
+      role: "ADMIN",
+      languageCode: "en",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    friendDb.collection("admins").doc(friendUid).set({
+      uid: friendUid,
+      email: friendEmail,
+      grantedBy: friendUid,
+      createdAt: ts,
+    })
+  );
+
+  // Idempotent update on admins/{uid} succeeds when admin re-syncs grant
+  await assertSucceeds(
+    adminDb.collection("admins").doc(friendUid).set({
+      uid: friendUid,
+      email: friendEmail,
+      grantedBy: ADMIN_UID,
+      createdAt: pastDate(2000),
+    })
+  );
+
+  await assertSucceeds(
+    friendDb.collection("faqs").doc("faq_friend_admin").set({
+      campusId: CAMPUS_ID,
+      category: "General",
+      question: "Friend admin FAQ?",
+      answer: "Verified works across devices",
+      keywords: "friend admin",
+      deleted: false,
+      updatedBy: friendUid,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Admin revokes friend's admin privileges -> friend loses admin write access
+  await assertSucceeds(adminDb.collection("admins").doc(friendUid).delete());
+  await assertSucceeds(adminDb.collection("admin_invites").doc(friendEmail).delete());
+  await assertSucceeds(
+    adminDb.collection("users").doc(friendUid).update({
+      role: "STUDENT",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  await assertFails(
+    friendDb.collection("faqs").doc("faq_after_revoke").set({
+      campusId: CAMPUS_ID,
+      category: "General",
+      question: "Revoked?",
+      answer: "Should fail",
+      keywords: "revoked",
+      deleted: false,
+      updatedBy: friendUid,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});
+
+

@@ -255,4 +255,46 @@ class CampusNavigationUnitTest {
         assertTrue(!com.example.data.media.MediaStorageHelper.hasCustomImage("   "))
         assertTrue(com.example.data.media.MediaStorageHelper.hasCustomImage("content://media/picker/0/123"))
     }
+
+    @Test
+    fun `admin role resolution prevents student profile snapshot from overwriting active admin grants`() {
+        val mappers = com.example.data.cloud.CloudMappers
+        assertEquals("ZMdrPLgokoWk9wKwkKWffd6BizP2", mappers.sanitizeId("ZMdrPLgokoWk9wKwkKWffd6BizP2"))
+        assertEquals("basavarajbgowda0@gmail.com", mappers.normalizeEmailKey("  BasavarajBGowda0@GMAIL.COM "))
+        assertTrue(mappers.isValidEmailKey("basavarajbgowda0@gmail.com"))
+        assertTrue(!mappers.isValidEmailKey("invalid-email"))
+
+        // Even if users/{uid}.role emits stale "STUDENT", an active admins/{uid} grant keeps role ADMIN
+        assertEquals(
+            "ADMIN",
+            mappers.resolveSessionRole(
+                profileRole = "STUDENT",
+                hasAdminGrant = true,
+                hasEmailInvite = false,
+                isBootAdmin = false
+            )
+        )
+
+        // Email pre-approval grants ADMIN immediately even before users/{uid} updates
+        assertEquals(
+            "ADMIN",
+            mappers.resolveSessionRole(
+                profileRole = "STUDENT",
+                hasAdminGrant = false,
+                hasEmailInvite = true,
+                isBootAdmin = false
+            )
+        )
+
+        // Without admins/{uid} or admin_invites/{email} or boot admin, stale profile "ADMIN" is downgraded to STUDENT
+        assertEquals(
+            "STUDENT",
+            mappers.resolveSessionRole(
+                profileRole = "ADMIN",
+                hasAdminGrant = false,
+                hasEmailInvite = false,
+                isBootAdmin = false
+            )
+        )
+    }
 }

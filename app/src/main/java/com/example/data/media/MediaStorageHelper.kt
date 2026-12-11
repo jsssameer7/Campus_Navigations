@@ -16,11 +16,13 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 object MediaStorageHelper {
 
     private const val MAX_FIRESTORE_BASE64_LENGTH = 360_000
     private const val MEDIA_CACHE_DIR = "media_cache"
+    private val resolvedModelCache = ConcurrentHashMap<String, Any>()
 
     fun encodeUriToBase64(
         context: Context,
@@ -152,7 +154,7 @@ object MediaStorageHelper {
             return path.removePrefix(DATA_BASE64_PREFIX).trim().isNotEmpty()
         }
         if (path.startsWith("content://") || path.startsWith("file://")) return true
-        return File(path).exists()
+        return path.startsWith("/")
     }
 
     private fun cacheFileForBase64(context: Context, rawB64: String): File {
@@ -163,40 +165,42 @@ object MediaStorageHelper {
     }
 
     /**
-     * Synchronous fast-path check for Coil model resolution (avoids frame flicker when already cached).
+     * Pure in-memory fast-path check for Coil model resolution (zero main-thread disk I/O).
      */
     fun peekCachedImageModel(context: Context, path: String?): Any? {
         if (path.isNullOrBlank()) return null
-        if (path.startsWith(DATA_BASE64_PREFIX)) {
-            val rawB64 = path.removePrefix(DATA_BASE64_PREFIX).trim()
-            if (rawB64.isEmpty()) return null
-            if (rawB64.startsWith("/")) {
-                return File(rawB64).takeIf { it.exists() }
-            }
-            val cached = runCatching { cacheFileForBase64(context, rawB64) }.getOrNull()
-            return cached?.takeIf { it.exists() && it.length() > 0L }
-        }
+        resolvedModelCache[path]?.let { return it }
         if (path.startsWith("content://") || path.startsWith("file://")) {
-            return Uri.parse(path)
+            return Uri.parse(path).also { resolvedModelCache[path] = it }
         }
-        return File(path).takeIf { it.exists() }
+        return null
     }
 
     /**
      * Resolves any stored image reference (base64, content URI, file URI, or disk path)
      * into a File or Uri that Coil 2.x natively decodes and caches reliably.
+     * Intended to run on Dispatchers.IO.
      */
     fun resolveImageModel(context: Context, path: String?): Any? {
         if (path.isNullOrBlank()) return null
+        resolvedModelCache[path]?.let { cached ->
+            if (cached !is File || (cached.exists() && cached.length() > 0L)) {
+                return cached
+            }
+            resolvedModelCache.remove(path)
+        }
         if (path.startsWith(DATA_BASE64_PREFIX)) {
             val rawB64 = path.removePrefix(DATA_BASE64_PREFIX).trim()
             if (rawB64.isEmpty()) return null
             if (rawB64.startsWith("/")) {
-                return File(rawB64).takeIf { it.exists() }
+                return File(rawB64).takeIf { it.exists() }?.also { resolvedModelCache[path] = it }
             }
             return runCatching {
                 val dest = cacheFileForBase64(context, rawB64)
-                if (dest.exists() && dest.length() > 0L) return@runCatching dest
+                if (dest.exists() && dest.length() > 0L) {
+                    resolvedModelCache[path] = dest
+                    return@runCatching dest
+                }
                 val bytes = decodeBase64Bytes(rawB64) ?: return@runCatching null
                 val tmp = File(dest.parentFile, "${dest.name}.tmp_${System.nanoTime()}")
                 FileOutputStream(tmp).use { it.write(bytes) }
@@ -204,13 +208,15 @@ object MediaStorageHelper {
                     FileOutputStream(dest).use { it.write(bytes) }
                     tmp.delete()
                 }
-                dest.takeIf { it.exists() && it.length() > 0L }
+                dest.takeIf { it.exists() && it.length() > 0L }?.also {
+                    resolvedModelCache[path] = it
+                }
             }.getOrNull()
         }
         if (path.startsWith("content://") || path.startsWith("file://")) {
-            return Uri.parse(path)
+            return Uri.parse(path).also { resolvedModelCache[path] = it }
         }
-        return File(path).takeIf { it.exists() }
+        return File(path).takeIf { it.exists() }?.also { resolvedModelCache[path] = it }
     }
 
     private fun decodeBase64Bytes(rawB64: String): ByteArray? {

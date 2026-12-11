@@ -310,17 +310,6 @@ fun CampusMapScreen(
         campusPhotos.firstOrNull { it.id == selectedPhotoId }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "live_pulse")
-    val pulseRadius by infiniteTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.65f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1100),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
-    )
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -597,6 +586,16 @@ fun CampusMapScreen(
 
                         // Live User GPS Movement Dot (On Campus)
                         if (liveLocation.isOnCampus && liveLocation.blueprintX != null && liveLocation.blueprintY != null) {
+                            val infiniteTransition = rememberInfiniteTransition(label = "live_pulse")
+                            val pulseRadius by infiniteTransition.animateFloat(
+                                initialValue = 1.0f,
+                                targetValue = 1.65f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(1100),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "pulse_scale"
+                            )
                             val px = (liveLocation.blueprintX * mapWidthPx).roundToInt()
                             val py = (liveLocation.blueprintY * mapHeightPx).roundToInt()
                             val outerPx = with(density) { 18.dp.roundToPx() }

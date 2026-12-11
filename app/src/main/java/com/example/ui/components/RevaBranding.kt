@@ -91,18 +91,25 @@ fun RevaGeometricEmblem(
     primaryColor: Color = NavyPrimary,
     accentColor: Color = RoyalPurple
 ) {
+    val context = LocalContext.current
+    val request = remember(context) {
+        coil.request.ImageRequest.Builder(context)
+            .data(com.example.R.drawable.ic_reva_campus_fg)
+            .crossfade(false)
+            .build()
+    }
     Surface(
         modifier = modifier.size(size),
         shape = RoundedCornerShape(10.dp),
         color = Color.White,
         shadowElevation = 1.dp
     ) {
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.ic_reva_campus_fg),
+        coil.compose.AsyncImage(
+            model = request,
             contentDescription = "REVA University logo",
             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(3.dp)
         )
     }
@@ -113,6 +120,13 @@ fun RevaUniversityLogo(
     modifier: Modifier = Modifier,
     size: Dp = 96.dp
 ) {
+    val context = LocalContext.current
+    val request = remember(context) {
+        coil.request.ImageRequest.Builder(context)
+            .data(com.example.R.drawable.reva_college_logo)
+            .crossfade(false)
+            .build()
+    }
     Surface(
         modifier = modifier.size(size),
         shape = RoundedCornerShape(20.dp),
@@ -120,12 +134,12 @@ fun RevaUniversityLogo(
         tonalElevation = 2.dp,
         shadowElevation = 3.dp
     ) {
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.reva_college_logo),
+        coil.compose.AsyncImage(
+            model = request,
             contentDescription = "REVA University Official Logo",
             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(6.dp)
         )
     }
@@ -415,35 +429,21 @@ fun CampusBlueprintImage(
     modifier: Modifier = Modifier,
     contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.FillBounds
 ) {
+    val context = LocalContext.current
     val imageModel = rememberResolvedImageModel(customPath)
-    if (imageModel != null) {
-        coil.compose.SubcomposeAsyncImage(
-            model = imageModel,
+    val request = remember(context, imageModel) {
+        coil.request.ImageRequest.Builder(context)
+            .data(imageModel ?: com.example.R.drawable.reva_campus_blueprint)
+            .error(com.example.R.drawable.reva_campus_blueprint)
+            .crossfade(false)
+            .build()
+    }
+    Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+        coil.compose.AsyncImage(
+            model = request,
             contentDescription = contentDescription,
             contentScale = contentScale,
-            modifier = modifier,
-            loading = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                )
-            },
-            error = {
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.reva_campus_blueprint),
-                    contentDescription = contentDescription,
-                    contentScale = contentScale,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        )
-    } else {
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.reva_campus_blueprint),
-            contentDescription = contentDescription,
-            contentScale = contentScale,
-            modifier = modifier
+            modifier = Modifier.fillMaxSize()
         )
     }
 }
@@ -474,52 +474,30 @@ fun CampusPhotoImage(
     modifier: Modifier = Modifier,
     contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop
 ) {
+    val context = LocalContext.current
     val imageModel = rememberResolvedImageModel(imagePath)
     val resId = remember(drawableName) { campusPhotoDrawableRes(drawableName) }
-    when {
-        imageModel != null -> coil.compose.SubcomposeAsyncImage(
-            model = imageModel,
-            contentDescription = contentDescription,
-            contentScale = contentScale,
-            modifier = modifier,
-            loading = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                )
-            },
-            error = {
-                if (resId != null) {
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(id = resId),
-                        contentDescription = contentDescription,
-                        contentScale = contentScale,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Place,
-                            contentDescription = contentDescription,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+    val targetData = imageModel ?: resId
+    if (targetData != null) {
+        val request = remember(context, targetData, resId) {
+            coil.request.ImageRequest.Builder(context)
+                .data(targetData)
+                .apply {
+                    if (resId != null) error(resId)
                 }
-            }
-        )
-        resId != null -> androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(id = resId),
-            contentDescription = contentDescription,
-            contentScale = contentScale,
-            modifier = modifier
-        )
-        else -> Box(
+                .crossfade(false)
+                .build()
+        }
+        Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+            coil.compose.AsyncImage(
+                model = request,
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    } else {
+        Box(
             modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
@@ -567,38 +545,24 @@ fun EventPosterImage(
     modifier: Modifier = Modifier,
     contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop
 ) {
+    val context = LocalContext.current
     val imageModel = rememberResolvedImageModel(posterPath)
     val fallbackRes = remember(facilityId, category) {
         fallbackVenueDrawableRes(facilityId, category)
     }
-    if (imageModel != null) {
-        coil.compose.SubcomposeAsyncImage(
-            model = imageModel,
+    val request = remember(context, imageModel, fallbackRes) {
+        coil.request.ImageRequest.Builder(context)
+            .data(imageModel ?: fallbackRes)
+            .error(fallbackRes)
+            .crossfade(false)
+            .build()
+    }
+    Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+        coil.compose.AsyncImage(
+            model = request,
             contentDescription = contentDescription,
             contentScale = contentScale,
-            modifier = modifier,
-            loading = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                )
-            },
-            error = {
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(id = fallbackRes),
-                    contentDescription = contentDescription,
-                    contentScale = contentScale,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        )
-    } else {
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(id = fallbackRes),
-            contentDescription = contentDescription,
-            contentScale = contentScale,
-            modifier = modifier
+            modifier = Modifier.fillMaxSize()
         )
     }
 }

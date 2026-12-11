@@ -53,6 +53,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -76,6 +78,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.cloud.BOOTSTRAPPED_ADMIN_EMAIL
+import com.example.data.cloud.CloudAdminInvite
+import com.example.data.cloud.CloudMappers
 import com.example.data.local.AnnouncementEntity
 import com.example.data.local.CampusCategories
 import com.example.data.local.CampusEventCategories
@@ -106,6 +111,9 @@ fun AdminDashboardScreen(
     mapConfig: CampusMapConfigEntity,
     campusPhotos: List<CampusPhotoEntity>,
     users: List<LocalUserEntity>,
+    adminGrantUids: Set<String> = emptySet(),
+    adminInvites: List<CloudAdminInvite> = emptyList(),
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     initialTab: Int = 0,
     onBack: () -> Unit,
     onSaveFacility: (FacilityEntity) -> Unit,
@@ -124,6 +132,8 @@ fun AdminDashboardScreen(
     onUpgradeCampusMap: (Uri?, String) -> Unit,
     onResetCampusMap: () -> Unit,
     onToggleUserRole: (LocalUserEntity, String) -> Unit,
+    onGrantAdminByEmail: (String) -> Unit = {},
+    onRevokeAdminInvite: (String) -> Unit = {},
     onDeleteUser: (String) -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -166,6 +176,7 @@ fun AdminDashboardScreen(
     val supportsFab = selectedTab in setOf(0, 1, 2, 3, 5, 6)
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             Surface(
                 color = NavyPrimary,
@@ -563,32 +574,143 @@ fun AdminDashboardScreen(
                     )
                 }
 
-                else -> items(users, key = { it.email }) { user ->
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                else -> {
+                    item(key = "grant_admin_by_email_card") {
+                        var inviteEmailInput by remember { mutableStateOf("") }
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+                            ),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(user.fullName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text("${user.email} • Role: ${user.role}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            TextButton(
-                                onClick = {
-                                    val nextRole = if (user.role == "ADMIN") "STUDENT" else "ADMIN"
-                                    onToggleUserRole(user, nextRole)
-                                }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(if (user.role == "ADMIN") "Make Student" else "Make Admin", color = RoyalPurple)
+                                Text(
+                                    text = "Grant Admin Access by Google Email",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Enter your friend's Gmail to promote them immediately or pre-approve them before they sign in.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = inviteEmailInput,
+                                        onValueChange = { inviteEmailInput = it },
+                                        placeholder = { Text("friend@gmail.com") },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("admin_grant_email_input")
+                                    )
+                                    Button(
+                                        onClick = {
+                                            val candidate = inviteEmailInput.trim()
+                                            if (candidate.isNotEmpty()) {
+                                                onGrantAdminByEmail(candidate)
+                                                inviteEmailInput = ""
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("admin_grant_email_button")
+                                    ) {
+                                        Text("Grant")
+                                    }
+                                }
+                                if (adminInvites.isNotEmpty()) {
+                                    Text(
+                                        text = "Approved Admin Emails (${adminInvites.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = NavyPrimary
+                                    )
+                                    adminInvites.forEach { invite ->
+                                        val inviteEmail = invite.email.ifBlank { invite.id }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = inviteEmail,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                modifier = Modifier.weight(1f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (!inviteEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)) {
+                                                TextButton(onClick = { onRevokeAdminInvite(inviteEmail) }) {
+                                                    Text("Revoke", color = AlertCoral)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            IconButton(onClick = { onDeleteUser(user.email) }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Delete user", tint = AlertCoral)
+                        }
+                    }
+
+                    items(users, key = { it.passwordHash.ifBlank { it.email } }) { user ->
+                        val normalizedEmail = CloudMappers.normalizeEmailKey(user.email)
+                        val isBootAdminUser = normalizedEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
+                        val hasCloudAdminGrant = isBootAdminUser ||
+                            adminGrantUids.contains(user.passwordHash) ||
+                            adminInvites.any { it.email.equals(normalizedEmail, ignoreCase = true) || it.id.equals(normalizedEmail, ignoreCase = true) }
+                        val needsSyncRepair = user.role.equals("ADMIN", ignoreCase = true) && !hasCloudAdminGrant
+                        val effectiveAdmin = hasCloudAdminGrant
+
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(user.fullName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    val roleStatusLabel = when {
+                                        effectiveAdmin -> "ADMIN (Cloud Active)"
+                                        needsSyncRepair -> "ADMIN (Needs Sync)"
+                                        else -> user.role
+                                    }
+                                    Text(
+                                        "${user.email} • Role: $roleStatusLabel",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (needsSyncRepair) AlertCoral else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        val nextRole = if (effectiveAdmin) "STUDENT" else "ADMIN"
+                                        onToggleUserRole(user, nextRole)
+                                    }
+                                ) {
+                                    Text(
+                                        text = when {
+                                            effectiveAdmin -> "Make Student"
+                                            needsSyncRepair -> "Sync Admin"
+                                            else -> "Make Admin"
+                                        },
+                                        color = RoyalPurple
+                                    )
+                                }
+                                IconButton(onClick = { onDeleteUser(user.email) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete user", tint = AlertCoral)
+                                }
                             }
                         }
                     }

@@ -35,10 +35,25 @@ service cloud.firestore {
              request.auth.token.email.lower() == 'jss.shameena@gmail.com';
     }
 
+    function isValidEmailKey(emailKey) {
+      return emailKey is string &&
+             emailKey.size() >= 3 &&
+             emailKey.size() <= 200 &&
+             emailKey.matches('^[^/]+@[^/]+\\.[^/]+$');
+    }
+
+    function hasEmailAdminInvite() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email is string &&
+             exists(/databases/$(database)/documents/admin_invites/$(request.auth.token.email.lower()));
+    }
+
     function isAdmin() {
       return isSignedIn() && (
         isBootstrappedAdmin() ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        hasEmailAdminInvite()
       );
     }
 
@@ -62,6 +77,11 @@ service cloud.firestore {
     function isValidAdminGrant(data) {
       return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
              data.email is string && data.email.size() <= 200 &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128;
+    }
+
+    function isValidAdminInvite(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
              data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128;
     }
 
@@ -234,16 +254,37 @@ service cloud.firestore {
     match /admins/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
-      allow create: if isAdmin() &&
-                       isValidId(uid) &&
-                       incoming().uid == uid &&
-                       incoming().grantedBy == request.auth.uid &&
-                       incoming().keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
-                       incoming().keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
-                       isValidTimestamp(incoming().createdAt) &&
-                       isValidAdminGrant(incoming());
-      allow update: if false;
+      allow create, update: if isAdmin() &&
+                               isValidId(uid) &&
+                               incoming().uid == uid &&
+                               incoming().grantedBy == request.auth.uid &&
+                               incoming().keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                               incoming().keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                               isValidTimestamp(incoming().createdAt) &&
+                               isValidAdminGrant(incoming());
       allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // Verified Email Admin Invites (allows pre-granting or fallback email-based promotion)
+    match /admin_invites/{emailLower} {
+      allow get: if isSignedIn() &&
+                    isValidEmailKey(emailLower) &&
+                    (
+                      (request.auth.token.email_verified == true &&
+                       request.auth.token.email is string &&
+                       request.auth.token.email.lower() == emailLower) ||
+                      isAdmin()
+                    );
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+                               isValidEmailKey(emailLower) &&
+                               incoming().email == emailLower &&
+                               incoming().grantedBy == request.auth.uid &&
+                               incoming().keys().hasAll(['email', 'grantedBy', 'createdAt']) &&
+                               incoming().keys().hasOnly(['email', 'grantedBy', 'createdAt']) &&
+                               isValidTimestamp(incoming().createdAt) &&
+                               isValidAdminInvite(incoming());
+      allow delete: if isAdmin() && isValidEmailKey(emailLower);
     }
 
     // Shared Campus Collections (Readable by signed-in campus users via campusId=='REVA001', Writable by Admins ONLY)

@@ -19,9 +19,11 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
@@ -55,7 +57,7 @@ class CloudCampusRepository(
                     snap.toObjects(CloudFacility::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeDepartments(): Flow<List<CloudDepartment>> = flow {
         requireUserId()
@@ -67,7 +69,7 @@ class CloudCampusRepository(
                     snap.toObjects(CloudDepartment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeFaqs(): Flow<List<CloudFaq>> = flow {
         requireUserId()
@@ -79,7 +81,7 @@ class CloudCampusRepository(
                     snap.toObjects(CloudFaq::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeAnnouncements(): Flow<List<CloudAnnouncement>> = flow {
         requireUserId()
@@ -91,7 +93,7 @@ class CloudCampusRepository(
                     snap.toObjects(CloudAnnouncement::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeConstructionZones(): Flow<List<CloudConstructionZone>> = flow {
         requireUserId()
@@ -103,7 +105,7 @@ class CloudCampusRepository(
                     snap.toObjects(CloudConstructionZone::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeCampusPhotos(): Flow<List<CloudCampusPhoto>> = flow {
         requireUserId()
@@ -115,7 +117,7 @@ class CloudCampusRepository(
                     snap.toObjects(CloudCampusPhoto::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeMapConfig(): Flow<CloudCampusMapConfig?> = flow {
         requireUserId()
@@ -128,7 +130,7 @@ class CloudCampusRepository(
                         .firstOrNull()
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     // --- User Profile, Admin Allowlist, Bookmarks & Search History ---
 
@@ -142,7 +144,7 @@ class CloudCampusRepository(
                     doc.toObject(CloudUserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeIsAdminGrant(userId: String): Flow<Boolean> = flow {
         val uid = requireUserId()
@@ -152,7 +154,21 @@ class CloudCampusRepository(
                 .snapshots()
                 .map { doc -> doc.exists() }
         )
-    }
+    }.flowOn(Dispatchers.Default)
+
+    fun observeAdminEmailInvite(email: String, isEmailVerified: Boolean): Flow<Boolean> = flow {
+        requireUserId()
+        val emailKey = CloudMappers.normalizeEmailKey(email)
+        if (!isEmailVerified || !CloudMappers.isValidEmailKey(emailKey)) {
+            emit(false)
+            return@flow
+        }
+        emitAll(
+            db.collection("admin_invites").document(emailKey)
+                .snapshots()
+                .map { doc -> doc.exists() }
+        )
+    }.flowOn(Dispatchers.Default)
 
     fun observeAllUsersForAdmin(): Flow<List<CloudUserProfile>> = flow {
         requireUserId()
@@ -163,7 +179,30 @@ class CloudCampusRepository(
                     snap.toObjects(CloudUserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
+
+    fun observeAdminGrantUidsForAdmin(): Flow<Set<String>> = flow {
+        requireUserId()
+        emitAll(
+            db.collection("admins")
+                .snapshots()
+                .map { snap ->
+                    snap.documents.mapNotNull { it.id.takeIf(String::isNotBlank) }.toSet()
+                }
+        )
+    }.flowOn(Dispatchers.Default)
+
+    fun observeAdminInvitesForAdmin(): Flow<List<CloudAdminInvite>> = flow {
+        requireUserId()
+        emitAll(
+            db.collection("admin_invites")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CloudAdminInvite::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedBy { it.email }
+                }
+        )
+    }.flowOn(Dispatchers.Default)
 
     fun observeBookmarks(userId: String): Flow<Set<String>> = flow {
         val uid = requireUserId()
@@ -178,7 +217,7 @@ class CloudCampusRepository(
                         .toSet()
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeSearchHistory(userId: String): Flow<List<String>> = flow {
         val uid = requireUserId()
@@ -194,7 +233,7 @@ class CloudCampusRepository(
                         .take(15)
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     suspend fun ensureUserProfile(user: FirebaseUser, languageCode: String): Result<CloudUserProfile> {
         val uid = user.uid
@@ -203,13 +242,35 @@ class CloudCampusRepository(
             val docRef = db.collection("users").document(uid)
             val snap = docRef.get().await()
             val email = (user.email ?: "").trim().ifBlank { "$uid@google.local" }.take(200)
+            val emailKey = CloudMappers.normalizeEmailKey(email)
             val name = (user.displayName ?: email.substringBefore("@")).trim().ifBlank { "REVA User" }.take(100)
             val isBootAdmin = user.isEmailVerified && email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
             val hasAdminGrant = runCatching {
                 db.collection("admins").document(uid).get().await().exists()
             }.getOrDefault(false)
-            val resolvedRole = if (isBootAdmin || hasAdminGrant) "ADMIN" else "STUDENT"
+            val hasEmailInvite = if (user.isEmailVerified && CloudMappers.isValidEmailKey(emailKey)) {
+                runCatching {
+                    db.collection("admin_invites").document(emailKey).get().await().exists()
+                }.getOrDefault(false)
+            } else {
+                false
+            }
+            val isEffectiveAdmin = isBootAdmin || hasAdminGrant || hasEmailInvite
+            val resolvedRole = if (isEffectiveAdmin) "ADMIN" else "STUDENT"
             val safeLang = if (languageCode in listOf("en", "kn", "te", "hi")) languageCode else "en"
+
+            if (isEffectiveAdmin && !hasAdminGrant) {
+                runCatching {
+                    db.collection("admins").document(uid).set(
+                        mapOf(
+                            "uid" to uid,
+                            "email" to emailKey.ifBlank { email }.take(200),
+                            "grantedBy" to uid,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
 
             if (!snap.exists()) {
                 val payload = mapOf(
@@ -235,9 +296,14 @@ class CloudCampusRepository(
             } else {
                 val existing = snap.toObject(CloudUserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                     ?: CloudUserProfile(id = uid, userId = uid, email = email, fullName = name, role = resolvedRole, languageCode = safeLang)
-                val targetRole = if (isBootAdmin || hasAdminGrant) "ADMIN" else existing.role
+                val targetRole = CloudMappers.resolveSessionRole(
+                    profileRole = existing.role,
+                    hasAdminGrant = hasAdminGrant,
+                    hasEmailInvite = hasEmailInvite,
+                    isBootAdmin = isBootAdmin
+                )
                 if (targetRole != existing.role || existing.fullName != name) {
-                    val updates = if (isBootAdmin || hasAdminGrant) {
+                    val updates = if (isEffectiveAdmin && targetRole != existing.role) {
                         mapOf("fullName" to name, "role" to targetRole, "updatedAt" to FieldValue.serverTimestamp())
                     } else {
                         mapOf("fullName" to name, "updatedAt" to FieldValue.serverTimestamp())
@@ -246,6 +312,52 @@ class CloudCampusRepository(
                 }
                 Result.success(existing.copy(role = targetRole, fullName = name))
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun claimEmailAdminInvite(user: FirebaseUser): Result<Unit> {
+        val uid = user.uid
+        val path = "admins/$uid"
+        return try {
+            if (!user.isEmailVerified) return Result.success(Unit)
+            val rawEmail = (user.email ?: "").trim()
+            val emailKey = CloudMappers.normalizeEmailKey(rawEmail)
+            if (!CloudMappers.isValidEmailKey(emailKey)) return Result.success(Unit)
+
+            val inviteExists = db.collection("admin_invites").document(emailKey).get().await().exists()
+            if (!inviteExists) return Result.success(Unit)
+
+            val adminRef = db.collection("admins").document(uid)
+            val userRef = db.collection("users").document(uid)
+            val batch = db.batch()
+            if (!adminRef.get().await().exists()) {
+                batch.set(
+                    adminRef,
+                    mapOf(
+                        "uid" to uid,
+                        "email" to emailKey,
+                        "grantedBy" to uid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            val userSnap = userRef.get().await()
+            if (userSnap.exists() && userSnap.getString("role") != "ADMIN") {
+                batch.update(
+                    userRef,
+                    mapOf(
+                        "role" to "ADMIN",
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -277,36 +389,171 @@ class CloudCampusRepository(
 
     suspend fun updateUserRoleAsAdmin(targetUid: String, targetEmail: String, newRole: String): Result<Unit> {
         val cleanUid = CloudMappers.sanitizeId(targetUid)
+        val normalizedEmail = CloudMappers.normalizeEmailKey(targetEmail)
         val path = "users/$cleanUid"
         return try {
             val adminUid = requireUserId()
             val safeRole = if (newRole in listOf("STUDENT", "VISITOR", "ADMIN")) newRole else "STUDENT"
-            db.collection("users").document(cleanUid).update(
-                mapOf(
-                    "role" to safeRole,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val batch = db.batch()
+
+            // Update this user document and any duplicate user docs sharing the same Google email
+            val targetUserRef = db.collection("users").document(cleanUid)
+            if (targetUserRef.get().await().exists()) {
+                batch.update(
+                    targetUserRef,
+                    mapOf(
+                        "role" to safeRole,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
-            val adminDoc = db.collection("admins").document(cleanUid)
+            }
+            val matchingDocs = if (CloudMappers.isValidEmailKey(normalizedEmail)) {
+                runCatching {
+                    db.collection("users").get().await().documents.filter { doc ->
+                        doc.id != cleanUid &&
+                            (doc.getString("email") ?: "").trim().equals(normalizedEmail, ignoreCase = true)
+                    }
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            matchingDocs.forEach { doc ->
+                batch.update(
+                    doc.reference,
+                    mapOf(
+                        "role" to safeRole,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            val affectedUids = (listOf(cleanUid) + matchingDocs.map { it.id }).distinct()
             if (safeRole == "ADMIN") {
-                if (!adminDoc.get().await().exists()) {
-                    adminDoc.set(
+                affectedUids.forEach { uid ->
+                    batch.set(
+                        db.collection("admins").document(uid),
                         mapOf(
-                            "uid" to cleanUid,
-                            "email" to targetEmail.take(200),
+                            "uid" to uid,
+                            "email" to normalizedEmail.ifBlank { targetEmail }.take(200),
                             "grantedBy" to adminUid,
                             "createdAt" to FieldValue.serverTimestamp()
                         )
-                    ).await()
+                    )
+                }
+                if (CloudMappers.isValidEmailKey(normalizedEmail)) {
+                    batch.set(
+                        db.collection("admin_invites").document(normalizedEmail),
+                        mapOf(
+                            "email" to normalizedEmail,
+                            "grantedBy" to adminUid,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
                 }
             } else {
-                adminDoc.delete().await()
+                affectedUids.forEach { uid ->
+                    batch.delete(db.collection("admins").document(uid))
+                }
+                if (CloudMappers.isValidEmailKey(normalizedEmail)) {
+                    batch.delete(db.collection("admin_invites").document(normalizedEmail))
+                }
             }
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun grantAdminByEmailAsAdmin(rawEmail: String): Result<String> {
+        val normalizedEmail = CloudMappers.normalizeEmailKey(rawEmail)
+        val path = "admin_invites/$normalizedEmail"
+        if (!CloudMappers.isValidEmailKey(normalizedEmail)) {
+            return Result.failure(IllegalArgumentException("Enter a valid Google email (e.g. friend@gmail.com)."))
+        }
+        return try {
+            val adminUid = requireUserId()
+            val allUsers = db.collection("users").get().await().documents
+            val matchingDocs = allUsers.filter { doc ->
+                (doc.getString("email") ?: "").trim().equals(normalizedEmail, ignoreCase = true)
+            }
+
+            val batch = db.batch()
+            batch.set(
+                db.collection("admin_invites").document(normalizedEmail),
+                mapOf(
+                    "email" to normalizedEmail,
+                    "grantedBy" to adminUid,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+            matchingDocs.forEach { doc ->
+                batch.update(
+                    doc.reference,
+                    mapOf(
+                        "role" to "ADMIN",
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.set(
+                    db.collection("admins").document(doc.id),
+                    mapOf(
+                        "uid" to doc.id,
+                        "email" to normalizedEmail,
+                        "grantedBy" to adminUid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+
+            val message = if (matchingDocs.isNotEmpty()) {
+                "Granted Admin access to $normalizedEmail (active immediately)"
+            } else {
+                "Admin access pre-approved for $normalizedEmail — unlocks automatically when they sign in with Google"
+            }
+            Result.success(message)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun revokeAdminInviteByEmailAsAdmin(rawEmail: String): Result<Unit> {
+        val normalizedEmail = CloudMappers.normalizeEmailKey(rawEmail)
+        val path = "admin_invites/$normalizedEmail"
+        if (!CloudMappers.isValidEmailKey(normalizedEmail)) {
+            return Result.failure(IllegalArgumentException("Invalid email address."))
+        }
+        return try {
+            val adminUid = requireUserId()
+            val matchingDocs = db.collection("users").get().await().documents.filter { doc ->
+                doc.id != adminUid &&
+                    (doc.getString("email") ?: "").trim().equals(normalizedEmail, ignoreCase = true)
+            }
+            val batch = db.batch()
+            batch.delete(db.collection("admin_invites").document(normalizedEmail))
+            matchingDocs.forEach { doc ->
+                batch.update(
+                    doc.reference,
+                    mapOf(
+                        "role" to "STUDENT",
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.delete(db.collection("admins").document(doc.id))
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }

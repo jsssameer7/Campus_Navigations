@@ -119,7 +119,9 @@ import com.example.viewmodel.MainTab
 import com.example.viewmodel.MapViewMode
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -314,6 +316,8 @@ fun RevaCampusAppRoot(
     val campusPhotos by viewModel.campusPhotos.collectAsStateWithLifecycle()
     val liveLocation by viewModel.liveLocation.collectAsStateWithLifecycle()
     val users by viewModel.users.collectAsStateWithLifecycle()
+    val adminGrantUids by viewModel.adminGrantUids.collectAsStateWithLifecycle()
+    val adminInvites by viewModel.adminInvites.collectAsStateWithLifecycle()
     val bookmarkedIds by viewModel.bookmarkedIds.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
     val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsStateWithLifecycle()
@@ -368,6 +372,9 @@ fun RevaCampusAppRoot(
             mapConfig = mapConfig,
             campusPhotos = campusPhotos,
             users = users,
+            adminGrantUids = adminGrantUids,
+            adminInvites = adminInvites,
+            snackbarHostState = snackbarHostState,
             initialTab = adminInitialTab,
             onBack = viewModel::closeAdminDashboard,
             onSaveFacility = viewModel::saveFacility,
@@ -386,6 +393,8 @@ fun RevaCampusAppRoot(
             onUpgradeCampusMap = viewModel::upgradeCampusMap,
             onResetCampusMap = viewModel::resetCampusMapToDefault,
             onToggleUserRole = viewModel::updateUserRole,
+            onGrantAdminByEmail = viewModel::grantAdminByEmail,
+            onRevokeAdminInvite = viewModel::revokeAdminInviteByEmail,
             onDeleteUser = viewModel::deleteUserAccount
         )
         return
@@ -695,40 +704,42 @@ private fun VisitorMapOnlyShell(
 
     LaunchedEffect(facilities, mapMode, originId, destinationId, routePreference, constructionZones, liveLocation, customEventDestination) {
         if (facilities.isEmpty()) return@LaunchedEffect
-        val origin = if (
-            originId == CampusViewModel.ORIGIN_LIVE_LOCATION &&
-            liveLocation.isOnCampus &&
-            liveLocation.blueprintX != null &&
-            liveLocation.blueprintY != null
-        ) {
-            FacilityEntity(
-                id = CampusViewModel.ORIGIN_LIVE_LOCATION,
-                name = "My Live Location",
-                category = CampusCategories.ADMIN,
-                building = "Current GPS Position",
-                locationLabel = liveLocation.statusMessage,
-                description = "Live tracked campus movement",
-                operatingHours = "Live",
-                amenitiesCsv = "",
-                mapX = liveLocation.blueprintX!!,
-                mapY = liveLocation.blueprintY!!,
-                latitude = liveLocation.latitude,
-                longitude = liveLocation.longitude
+        computedRoute = withContext(Dispatchers.Default) {
+            val origin = if (
+                originId == CampusViewModel.ORIGIN_LIVE_LOCATION &&
+                liveLocation.isOnCampus &&
+                liveLocation.blueprintX != null &&
+                liveLocation.blueprintY != null
+            ) {
+                FacilityEntity(
+                    id = CampusViewModel.ORIGIN_LIVE_LOCATION,
+                    name = "My Live Location",
+                    category = CampusCategories.ADMIN,
+                    building = "Current GPS Position",
+                    locationLabel = liveLocation.statusMessage,
+                    description = "Live tracked campus movement",
+                    operatingHours = "Live",
+                    amenitiesCsv = "",
+                    mapX = liveLocation.blueprintX!!,
+                    mapY = liveLocation.blueprintY!!,
+                    latitude = liveLocation.latitude,
+                    longitude = liveLocation.longitude
+                )
+            } else {
+                facilities.firstOrNull { it.id == originId } ?: facilities.first()
+            }
+            val dest = if (customEventDestination != null && destinationId == customEventDestination?.id) {
+                customEventDestination!!
+            } else {
+                facilities.firstOrNull { it.id == destinationId } ?: facilities.last()
+            }
+            CampusRouteEngine.computeRoute(
+                origin = origin,
+                destination = dest,
+                preference = routePreference,
+                activeConstructions = constructionZones
             )
-        } else {
-            facilities.firstOrNull { it.id == originId } ?: facilities.first()
         }
-        val dest = if (customEventDestination != null && destinationId == customEventDestination?.id) {
-            customEventDestination!!
-        } else {
-            facilities.firstOrNull { it.id == destinationId } ?: facilities.last()
-        }
-        computedRoute = CampusRouteEngine.computeRoute(
-            origin = origin,
-            destination = dest,
-            preference = routePreference,
-            activeConstructions = constructionZones
-        )
     }
 
     fun routeToFacilityVisitor(targetId: String) {

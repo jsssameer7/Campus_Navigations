@@ -129,7 +129,7 @@ class CampusRepository(private val dao: CampusDao) {
     fun observeBookmarks(userEmail: String) = dao.observeBookmarks(userEmail)
     fun observeSearchHistory(userEmail: String) = dao.observeSearchHistory(userEmail)
 
-    suspend fun ensureSeeded() {
+    suspend fun ensureSeeded() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val existingIds = dao.getAllFacilityIds().toSet()
         // Sync official blueprint landmarks while preserving custom user/admin additions or renames if needed
         val missingSeeds = CampusSeedData.facilities.filter { !existingIds.contains(it.id) }

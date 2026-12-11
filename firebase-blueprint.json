@@ -27,6 +27,17 @@
       },
       "required": ["uid", "email", "grantedBy", "createdAt"]
     },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Pre-approved or email-matched Admin access grant keyed by lowercase Google email.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Lowercase verified Google email of the granted admin." },
+        "grantedBy": { "type": "string", "description": "UID of the admin who granted access." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["email", "grantedBy", "createdAt"]
+    },
     "Bookmark": {
       "title": "Bookmark",
       "description": "Per-user bookmarked campus facility.",
@@ -203,6 +214,10 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminGrant" },
       "description": "Trusted Admin allowlist documents."
+    },
+    "/admin_invites/{emailLower}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Email-keyed Admin access grants for instant or pre-sign-in promotion."
     },
     "/users/{userId}/bookmarks/{facilityId}": {
       "schema": { "$ref": "#/entities/Bookmark" },

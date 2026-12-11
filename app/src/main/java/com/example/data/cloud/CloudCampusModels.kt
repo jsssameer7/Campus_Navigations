@@ -43,6 +43,25 @@ data class CloudUserProfile(
 
 @Keep
 @IgnoreExtraProperties
+data class CloudAdminGrant(
+    @DocumentId val id: String = "",
+    val uid: String = "",
+    val email: String = "",
+    val grantedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudAdminInvite(
+    @DocumentId val id: String = "",
+    val email: String = "",
+    val grantedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
 data class CloudBookmark(
     @DocumentId val id: String = "",
     val facilityId: String = "",
@@ -287,6 +306,33 @@ object CloudMappers {
     fun sanitizeId(raw: String): String {
         val cleaned = raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(120)
         return cleaned.ifBlank { "doc_${System.currentTimeMillis()}" }
+    }
+
+    fun normalizeEmailKey(rawEmail: String): String =
+        rawEmail.trim().lowercase().replace(Regex("\\s+"), "").take(200)
+
+    fun isValidEmailKey(emailKey: String): Boolean =
+        emailKey.length in 3..200 && emailKey.matches(Regex("^[^/\\s]+@[^/\\s]+\\.[^/\\s]+$"))
+
+    fun resolveSessionRole(
+        profileRole: String?,
+        hasAdminGrant: Boolean,
+        hasEmailInvite: Boolean,
+        isBootAdmin: Boolean,
+        fallbackRole: String = "STUDENT"
+    ): String {
+        if (isBootAdmin || hasAdminGrant || hasEmailInvite) {
+            return "ADMIN"
+        }
+        val normalized = profileRole?.trim()?.uppercase().orEmpty()
+        return when (normalized) {
+            // Do not display ADMIN UI when neither admins/{uid} nor admin_invites/{email} nor boot admin is active,
+            // because Firestore security rules gate admin writes on those authoritative grants.
+            "VISITOR" -> "VISITOR"
+            "STUDENT" -> "STUDENT"
+            "ADMIN" -> "STUDENT"
+            else -> if (fallbackRole == "VISITOR") "VISITOR" else "STUDENT"
+        }
     }
 
     fun sanitizeBase64Field(raw: String?): String? {

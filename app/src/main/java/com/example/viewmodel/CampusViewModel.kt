@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.ai.AiFaqRepository
 import com.example.data.ai.SampleCampusFaqAiRepository
 import com.example.data.cloud.BOOTSTRAPPED_ADMIN_EMAIL
+import com.example.data.cloud.CloudAdminInvite
 import com.example.data.cloud.CloudAnnouncement
 import com.example.data.cloud.CloudCampusMapConfig
 import com.example.data.cloud.CloudCampusPhoto
@@ -44,6 +45,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +55,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -228,7 +231,7 @@ class CampusViewModel(
             }
             merged.values.sortedWith(compareByDescending<FacilityEntity> { it.isPopular }.thenBy { it.name })
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val departments: StateFlow<List<DepartmentEntity>> = combine(
         repository.departments,
@@ -254,7 +257,7 @@ class CampusViewModel(
             }
             merged.values.sortedBy { it.name }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val faqs: StateFlow<List<FaqEntity>> = combine(
         repository.faqs,
@@ -280,7 +283,7 @@ class CampusViewModel(
             }
             merged.values.sortedWith(compareBy<FaqEntity> { it.category }.thenBy { it.question })
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val announcements: StateFlow<List<AnnouncementEntity>> = combine(
         repository.announcements,
@@ -339,7 +342,7 @@ class CampusViewModel(
                 .thenByDescending { it.isFeatured }
                 .thenByDescending { it.id }
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val constructionZones: StateFlow<List<ConstructionZoneEntity>> = combine(
         repository.constructionZones,
@@ -365,7 +368,7 @@ class CampusViewModel(
             }
             merged.values.sortedWith(compareByDescending<ConstructionZoneEntity> { it.isActive }.thenBy { it.title })
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val mapConfig: StateFlow<CampusMapConfigEntity> = combine(
         repository.mapConfig,
@@ -391,7 +394,7 @@ class CampusViewModel(
             }
             else -> local ?: CampusMapConfigEntity()
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CampusMapConfigEntity())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CampusMapConfigEntity())
 
     val campusPhotos: StateFlow<List<CampusPhotoEntity>> = combine(
         repository.campusPhotos,
@@ -445,7 +448,7 @@ class CampusViewModel(
             }
         }
         merged.values.sortedWith(compareByDescending<CampusPhotoEntity> { it.createdAt }.thenBy { it.title })
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val users: StateFlow<List<LocalUserEntity>> = _session
         .map { it?.isAdmin == true }
@@ -465,6 +468,40 @@ class CampusViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val adminGrantUids: StateFlow<Set<String>> = _session
+        .map { it?.isAdmin == true }
+        .distinctUntilChanged()
+        .flatMapLatest { isAdmin ->
+            if (!isAdmin) {
+                flowOf(emptySet())
+            } else {
+                cloudRepository.observeAdminGrantUidsForAdmin()
+                    .catch { e ->
+                        if (e is CancellationException) throw e
+                        handleFirestoreError(e, OperationType.LIST, "admins")
+                        emit(emptySet())
+                    }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    val adminInvites: StateFlow<List<CloudAdminInvite>> = _session
+        .map { it?.isAdmin == true }
+        .distinctUntilChanged()
+        .flatMapLatest { isAdmin ->
+            if (!isAdmin) {
+                flowOf(emptyList())
+            } else {
+                cloudRepository.observeAdminInvitesForAdmin()
+                    .catch { e ->
+                        if (e is CancellationException) throw e
+                        handleFirestoreError(e, OperationType.LIST, "admin_invites")
+                        emit(emptyList())
+                    }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val liveLocation: StateFlow<LiveLocationState> = locationTracker.state
 
     val bookmarkedIds: StateFlow<Set<String>> = combine(
@@ -472,7 +509,7 @@ class CampusViewModel(
         _cloudBookmarks
     ) { local, cloud ->
         cloud ?: local.map { it.facilityId }.toSet()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     val searchHistory: StateFlow<List<String>> = combine(
         repository.observeSearchHistory(currentUserEmail.ifBlank { currentUserId }),
@@ -483,7 +520,7 @@ class CampusViewModel(
             .filter { it.isNotEmpty() }
             .distinct()
             .take(15)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Interactive Campus Map & Route Finder State
     private val _mapMode = MutableStateFlow(MapViewMode.EXPLORE)
@@ -537,13 +574,15 @@ class CampusViewModel(
     private val _isFaqThinking = MutableStateFlow(false)
     val isFaqThinking: StateFlow<Boolean> = _isFaqThinking.asStateFlow()
 
+    private var routeComputeJob: Job? = null
+
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             repository.ensureSeeded()
             bootstrapCloudUserAndBaseline()
         }
         startCloudSnapshotListeners()
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             facilities.collect { list ->
                 locationTracker.updateFacilitiesReference(list)
                 if (_mapMode.value == MapViewMode.ROUTES && _computedRoute.value == null && list.isNotEmpty()) {
@@ -551,7 +590,7 @@ class CampusViewModel(
                 }
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             locationTracker.state.collect { loc ->
                 if (loc.isOnCampus && _routeOriginId.value == ORIGIN_LIVE_LOCATION && _mapMode.value == MapViewMode.ROUTES) {
                     recomputeRoute()
@@ -588,45 +627,56 @@ class CampusViewModel(
     }
 
     private fun startCloudSnapshotListeners() {
-        viewModelScope.launch {
-            cloudRepository.observeUserProfile(currentUserId)
+        viewModelScope.launch(Dispatchers.Default) {
+            val profileFlow = cloudRepository.observeUserProfile(currentUserId)
                 .catch { e ->
                     if (e is CancellationException) throw e
                     handleFirestoreError(e, OperationType.GET, "users/$currentUserId")
+                    emit(null)
                 }
-                .collect { profile ->
-                    if (profile != null) {
-                        _session.update { current ->
-                            val updated = ActiveSession(
-                                email = profile.email.ifBlank { current?.email ?: currentUserEmail },
-                                fullName = profile.fullName.ifBlank { current?.fullName ?: currentUserDisplayName },
-                                role = if (initialIsBootAdmin) "ADMIN" else profile.role.ifBlank { "STUDENT" },
-                                isGuest = false,
-                                uid = currentUserId
-                            )
-                            cookieStore.saveSessionCookie(updated)
-                            updated
-                        }
-                    }
-                }
-        }
-
-        viewModelScope.launch {
-            cloudRepository.observeIsAdminGrant(currentUserId)
+            val adminGrantFlow = cloudRepository.observeIsAdminGrant(currentUserId)
                 .catch { e ->
                     if (e is CancellationException) throw e
                     handleFirestoreError(e, OperationType.GET, "admins/$currentUserId")
+                    emit(false)
                 }
-                .collect { hasGrant ->
-                    if (hasGrant || initialIsBootAdmin) {
-                        _session.update { current ->
-                            current?.copy(role = "ADMIN")?.also { cookieStore.saveSessionCookie(it) }
-                        }
-                    }
+            val emailInviteFlow = cloudRepository.observeAdminEmailInvite(currentUserEmail, isEmailVerified)
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    handleFirestoreError(e, OperationType.GET, "admin_invites/$currentUserEmail")
+                    emit(false)
                 }
+
+            combine(profileFlow, adminGrantFlow, emailInviteFlow) { profile, hasAdminGrant, hasEmailInvite ->
+                Triple(profile, hasAdminGrant, hasEmailInvite)
+            }.collect { (profile, hasAdminGrant, hasEmailInvite) ->
+                if (hasEmailInvite && !hasAdminGrant && firebaseUser != null) {
+                    cloudRepository.claimEmailAdminInvite(firebaseUser)
+                }
+                _session.update { current ->
+                    val resolvedRole = CloudMappers.resolveSessionRole(
+                        profileRole = profile?.role,
+                        hasAdminGrant = hasAdminGrant,
+                        hasEmailInvite = hasEmailInvite,
+                        isBootAdmin = initialIsBootAdmin,
+                        fallbackRole = current?.role ?: "STUDENT"
+                    )
+                    val updated = ActiveSession(
+                        email = profile?.email?.ifBlank { current?.email ?: currentUserEmail }
+                            ?: current?.email ?: currentUserEmail,
+                        fullName = profile?.fullName?.ifBlank { current?.fullName ?: currentUserDisplayName }
+                            ?: current?.fullName ?: currentUserDisplayName,
+                        role = resolvedRole,
+                        isGuest = false,
+                        uid = currentUserId
+                    )
+                    cookieStore.saveSessionCookie(updated)
+                    updated
+                }
+            }
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             cloudRepository.observeFacilities()
                 .catch { e ->
                     if (e is CancellationException) throw e
@@ -643,7 +693,7 @@ class CampusViewModel(
                 }
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             cloudRepository.observeDepartments()
                 .catch { e ->
                     if (e is CancellationException) throw e
@@ -658,7 +708,7 @@ class CampusViewModel(
                 }
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             cloudRepository.observeFaqs()
                 .catch { e ->
                     if (e is CancellationException) throw e
@@ -673,7 +723,7 @@ class CampusViewModel(
                 }
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             cloudRepository.observeAnnouncements()
                 .catch { e ->
                     if (e is CancellationException) throw e
@@ -709,7 +759,7 @@ class CampusViewModel(
                 }
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             cloudRepository.observeConstructionZones()
                 .catch { e ->
                     if (e is CancellationException) throw e
@@ -724,7 +774,7 @@ class CampusViewModel(
                 }
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             cloudRepository.observeCampusPhotos()
                 .catch { e ->
                     if (e is CancellationException) throw e
@@ -758,7 +808,7 @@ class CampusViewModel(
                 }
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             cloudRepository.observeMapConfig()
                 .catch { e ->
                     if (e is CancellationException) throw e
@@ -778,7 +828,7 @@ class CampusViewModel(
                 }
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             cloudRepository.observeBookmarks(currentUserId)
                 .catch { e ->
                     if (e is CancellationException) throw e
@@ -789,7 +839,7 @@ class CampusViewModel(
                 }
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             cloudRepository.observeSearchHistory(currentUserId)
                 .catch { e ->
                     if (e is CancellationException) throw e
@@ -1096,9 +1146,9 @@ class CampusViewModel(
         recomputeRoute()
     }
 
-    fun recomputeRoute() {
+    private fun computeRouteSnapshot(): ComputedCampusRoute? {
         val list = facilities.value
-        if (list.isEmpty()) return
+        if (list.isEmpty()) return null
 
         val loc = liveLocation.value
         val origin = if (_routeOriginId.value == ORIGIN_LIVE_LOCATION && loc.isOnCampus && loc.blueprintX != null && loc.blueprintY != null) {
@@ -1127,17 +1177,30 @@ class CampusViewModel(
             list.firstOrNull { it.id == _routeDestinationId.value } ?: list.last()
         }
 
-        _computedRoute.value = CampusRouteEngine.computeRoute(
+        return CampusRouteEngine.computeRoute(
             origin = origin,
             destination = dest,
             preference = _routePreference.value,
             activeConstructions = constructionZones.value
         )
-        _activeStepIndex.value = 0
+    }
+
+    fun recomputeRoute() {
+        routeComputeJob?.cancel()
+        routeComputeJob = viewModelScope.launch(Dispatchers.Default) {
+            val route = computeRouteSnapshot() ?: return@launch
+            _computedRoute.value = route
+            _activeStepIndex.value = 0
+        }
     }
 
     fun startActiveNavigation() {
-        if (_computedRoute.value == null) recomputeRoute()
+        if (_computedRoute.value == null) {
+            computeRouteSnapshot()?.let {
+                _computedRoute.value = it
+                _activeStepIndex.value = 0
+            }
+        }
         if (_computedRoute.value != null) {
             _activeStepIndex.value = 0
             _isNavigatingActiveRoute.value = true
@@ -1608,6 +1671,31 @@ class CampusViewModel(
                 .onSuccess {
                     showToast("Synced ${user.fullName} role ($newRole) to Google Cloud")
                 }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
+        }
+    }
+
+    fun grantAdminByEmail(email: String) {
+        if (!requireAdmin()) return
+        viewModelScope.launch {
+            cloudRepository.grantAdminByEmailAsAdmin(email)
+                .onSuccess { msg -> showToast(msg) }
+                .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
+        }
+    }
+
+    fun revokeAdminInviteByEmail(email: String) {
+        if (!requireAdmin()) return
+        val normalized = CloudMappers.normalizeEmailKey(email)
+        if (normalized.equals(currentUserEmail.trim(), ignoreCase = true) ||
+            normalized.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
+        ) {
+            showToast("Cannot revoke Admin access from the active primary admin.")
+            return
+        }
+        viewModelScope.launch {
+            cloudRepository.revokeAdminInviteByEmailAsAdmin(normalized)
+                .onSuccess { showToast("Revoked Admin invite for $normalized") }
                 .onFailure { err -> showToast(unwrapFirestoreMessage(err)) }
         }
     }
