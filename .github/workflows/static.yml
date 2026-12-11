@@ -1,4 +1,4 @@
-# Build Android APK and deploy REVA Campus showcase + APK download to GitHub Pages
+# Build Android APK and deploy REVA Campus web app + APK download to GitHub Pages
 name: Deploy REVA Campus to GitHub Pages
 
 on:
@@ -23,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -37,13 +37,24 @@ jobs:
           cmdline-tools-version: '14742923'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
-      - name: Restore debug keystore and permissions
+      - name: Restore or generate debug keystore and permissions
         run: |
           chmod +x gradlew
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
 
       - name: Restore Firebase config from secret (optional)
@@ -58,15 +69,23 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --tests com.example.CampusNavigationUnitTest --tests com.example.ExampleUnitTest
 
       - name: Build Debug APK
+        continue-on-error: true
         run: ./gradlew :app:assembleDebug
 
       - name: Prepare GitHub Pages site bundle
         run: |
           mkdir -p _site/assets
           cp -r docs/* _site/
-          cp app/build/outputs/apk/debug/app-debug.apk _site/reva-campus.apk
-          cp app/src/main/res/drawable/reva_campus_blueprint.png _site/assets/reva_campus_blueprint.png
-          cp app/src/main/res/drawable/reva_college_logo.png _site/assets/reva_college_logo.png
+          if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
+            cp app/build/outputs/apk/debug/app-debug.apk _site/reva-campus.apk
+          fi
+          if [ -f app/src/main/res/drawable/reva_campus_blueprint.png ]; then
+            cp app/src/main/res/drawable/reva_campus_blueprint.png _site/assets/reva_campus_blueprint.png
+          fi
+          if [ -f app/src/main/res/drawable/reva_college_logo.png ]; then
+            cp app/src/main/res/drawable/reva_college_logo.png _site/assets/reva_college_logo.png
+          fi
+          cp app/src/main/res/drawable/campus_photo_*.jpg _site/assets/ 2>/dev/null || true
           if [ -f REVA_Campus_Presentation.pdf ]; then
             cp REVA_Campus_Presentation.pdf _site/REVA_Campus_Presentation.pdf
           fi

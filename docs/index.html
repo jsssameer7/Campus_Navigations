@@ -3,175 +3,330 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>REVA Campus — Interactive Demo &amp; GitHub Pages Deployment</title>
+  <title>REVA Campus — Interactive Web App Demo</title>
   <style>
     :root {
       --navy: #0f2557;
-      --navy-dark: #091738;
+      --navy-dark: #081534;
       --purple: #5b3cc4;
+      --purple-soft: #ede9fe;
       --gold: #f59e0b;
       --green: #059669;
       --coral: #dc2626;
-      --bg: #f3f6fc;
-      --card: #ffffff;
+      --bg: #eef2f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
       --text: #111827;
       --muted: #4b5563;
-      --border: #e2e8f0;
+      --border: #dbe3ef;
+      --shadow: 0 10px 30px rgba(15, 37, 87, 0.08);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.55;
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
     }
-    .container {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 0 1.25rem;
-    }
-    header {
-      background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy) 52%, var(--purple) 100%);
+
+    /* Top App Header */
+    .topbar {
+      background: linear-gradient(125deg, var(--navy-dark) 0%, var(--navy) 55%, var(--purple) 100%);
       color: #ffffff;
-      padding: 2.8rem 0 3.2rem;
-    }
-    .hero-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 1.5rem;
-      align-items: center;
-    }
-    @media (min-width: 840px) {
-      .hero-grid { grid-template-columns: 1.2fr 0.8fr; }
-    }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.45rem;
-      background: rgba(255, 255, 255, 0.14);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      border-radius: 999px;
-      padding: 0.35rem 0.9rem;
-      font-size: 0.8rem;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      margin-bottom: 0.9rem;
-    }
-    h1 {
-      font-size: clamp(2rem, 4.4vw, 3rem);
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      margin-bottom: 0.35rem;
-    }
-    .tagline {
-      color: #fde68a;
-      font-weight: 700;
-      font-size: 1.08rem;
-      margin-bottom: 0.85rem;
-    }
-    .subtitle {
-      color: rgba(255, 255, 255, 0.9);
-      font-size: 1rem;
-      max-width: 640px;
-      margin-bottom: 1.5rem;
-    }
-    .cta-row {
+      padding: 0.9rem 1.4rem;
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.9rem;
+      box-shadow: 0 4px 16px rgba(8, 21, 52, 0.25);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
       gap: 0.75rem;
     }
-    .btn {
-      display: inline-flex;
+    .brand-logo-wrap {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: #ffffff;
+      display: flex;
       align-items: center;
       justify-content: center;
-      gap: 0.45rem;
-      padding: 0.78rem 1.25rem;
-      border-radius: 12px;
-      font-weight: 700;
-      font-size: 0.92rem;
-      text-decoration: none;
-      cursor: pointer;
-      border: none;
-      transition: transform 0.14s ease, opacity 0.14s ease;
+      overflow: hidden;
+      flex-shrink: 0;
     }
-    .btn:hover { transform: translateY(-1px); opacity: 0.95; }
-    .btn-gold { background: var(--gold); color: #111827; }
-    .btn-white { background: #ffffff; color: var(--navy); }
-    .btn-glass {
-      background: rgba(255, 255, 255, 0.14);
-      color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.32);
-    }
-    .hero-stats {
-      background: rgba(255, 255, 255, 0.1);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      border-radius: 18px;
-      padding: 1.25rem;
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 0.85rem;
-    }
-    .stat-box {
-      background: rgba(9, 23, 56, 0.45);
-      border-radius: 12px;
-      padding: 0.85rem;
-    }
-    .stat-num { font-size: 1.35rem; font-weight: 800; color: #fde68a; }
-    .stat-lbl { font-size: 0.78rem; color: rgba(255, 255, 255, 0.85); }
+    .brand-logo-wrap img { width: 100%; height: 100%; object-fit: contain; }
+    .brand-title { font-size: 1.12rem; font-weight: 800; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 0.78rem; color: #fde68a; font-weight: 600; }
 
-    main { padding: 2.2rem 0 4rem; }
-    .section-head {
+    .topbar-actions {
       display: flex;
       flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 0.75rem;
-      margin-bottom: 1.15rem;
+      align-items: center;
+      gap: 0.6rem;
     }
-    .section-title {
-      font-size: 1.45rem;
-      font-weight: 800;
+    .pill-group {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .pill-btn {
+      border: none;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 0.32rem 0.68rem;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .pill-btn.active {
+      background: #ffffff;
       color: var(--navy);
     }
-    .section-sub { color: var(--muted); font-size: 0.92rem; }
+    .top-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 0.44rem 0.88rem;
+      border-radius: 10px;
+      cursor: pointer;
+      border: none;
+    }
+    .top-link-gold { background: var(--gold); color: #111827; }
+    .top-link-glass {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+    }
 
-    /* Interactive Demo Shell */
-    .demo-layout {
+    /* Main Shell: Laptop Sidebar + Content */
+    .shell {
+      flex: 1;
+      max-width: 1360px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 1.25rem;
       display: grid;
       grid-template-columns: 1fr;
-      gap: 1.5rem;
-      margin-bottom: 2.5rem;
-      align-items: start;
+      gap: 1.25rem;
     }
-    @media (min-width: 920px) {
-      .demo-layout { grid-template-columns: 350px 1fr; }
+    @media (min-width: 960px) {
+      .shell.laptop-mode {
+        grid-template-columns: 235px 1fr;
+      }
     }
-    .panel {
-      background: var(--card);
+    .shell.mobile-mode {
+      max-width: 470px;
+      grid-template-columns: 1fr;
+    }
+
+    /* Navigation Rail */
+    .nav-rail {
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 1.2rem;
-      box-shadow: 0 4px 16px rgba(15, 37, 87, 0.05);
+      padding: 0.85rem;
+      box-shadow: var(--shadow);
+      height: fit-content;
+      position: sticky;
+      top: 84px;
+      display: flex;
+      flex-direction: column;
+      gap: 0.38rem;
     }
-    .panel h3 { font-size: 1rem; color: var(--navy); margin-bottom: 0.65rem; }
-    .control-group { margin-bottom: 0.95rem; }
-    .control-group label {
-      display: block;
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: var(--muted);
-      margin-bottom: 0.3rem;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
+    .mobile-mode .nav-rail {
+      position: static;
+      flex-direction: row;
+      overflow-x: auto;
+      padding: 0.45rem;
     }
-    select, input[type="text"] {
+    .rail-btn {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
       width: 100%;
-      padding: 0.6rem 0.75rem;
+      text-align: left;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.9rem;
+      padding: 0.72rem 0.85rem;
+      border-radius: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .rail-btn:hover { background: var(--surface-alt); color: var(--navy); }
+    .rail-btn.active {
+      background: var(--purple-soft);
+      color: var(--purple);
+    }
+    .rail-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 0.45rem 0;
+    }
+    .mobile-mode .rail-divider,
+    .mobile-mode .rail-footer { display: none; }
+    .rail-footer {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.75rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .rail-footer strong { color: var(--navy); display: block; margin-bottom: 0.2rem; }
+
+    /* Workspace Panel */
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      gap: 1.15rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 1.15rem;
+      box-shadow: var(--shadow);
+    }
+
+    /* Map & Route Layout */
+    .map-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.15rem;
+      align-items: start;
+    }
+    @media (min-width: 1120px) {
+      .laptop-mode .map-grid {
+        grid-template-columns: 1.45fr 0.95fr;
+      }
+    }
+    .map-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    .map-viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1199 / 1312;
+      max-height: 620px;
+      margin: 0 auto;
+      overflow: hidden;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: #dbeafe;
+    }
+    .map-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-origin: center center;
+      transition: transform 0.2s ease;
+    }
+    .map-bg-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+    }
+    .map-img {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      z-index: 1;
+    }
+    .route-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--navy);
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+      z-index: 3;
+      transition: transform 0.14s ease;
+    }
+    .pin:hover { transform: translate(-50%, -50%) scale(1.3); z-index: 6; }
+    .pin.origin { background: var(--green); width: 20px; height: 20px; z-index: 5; }
+    .pin.dest { background: var(--purple); width: 20px; height: 20px; z-index: 5; }
+    .pin.selected { background: var(--gold); width: 22px; height: 22px; z-index: 6; }
+    .pin.hazard {
+      background: var(--coral);
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      z-index: 6;
+    }
+    .pin-label {
+      position: absolute;
+      left: 50%;
+      top: -22px;
+      transform: translateX(-50%);
+      background: rgba(15, 37, 87, 0.92);
+      color: #ffffff;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* Form Controls & Buttons */
+    label.field-lbl {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.25rem;
+    }
+    select, input[type="text"], textarea {
+      width: 100%;
+      padding: 0.62rem 0.78rem;
       border-radius: 10px;
       border: 1px solid var(--border);
+      background: var(--surface-alt);
       font-size: 0.9rem;
-      background: #f8fafc;
       color: var(--text);
+      margin-bottom: 0.75rem;
     }
     .chip-row {
       display: flex;
@@ -179,13 +334,13 @@
       gap: 0.45rem;
     }
     .chip {
-      padding: 0.38rem 0.72rem;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--navy);
+      padding: 0.38rem 0.78rem;
       border-radius: 999px;
       font-size: 0.78rem;
       font-weight: 700;
-      border: 1px solid var(--border);
-      background: #f8fafc;
-      color: var(--navy);
       cursor: pointer;
     }
     .chip.active {
@@ -193,617 +348,735 @@
       color: #ffffff;
       border-color: var(--navy);
     }
-    .route-summary {
-      margin-top: 0.85rem;
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      padding: 0.56rem 0.95rem;
+      border-radius: 10px;
+      border: none;
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-primary { background: var(--navy); color: #ffffff; }
+    .btn-purple { background: var(--purple); color: #ffffff; }
+    .btn-outline { background: #ffffff; color: var(--navy); border: 1px solid var(--border); }
+    .btn-danger { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+
+    /* Badges & Cards Grid */
+    .badge {
+      display: inline-block;
+      padding: 0.18rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      background: var(--purple-soft);
+      color: var(--purple);
+    }
+    .badge-live { background: #d1fae5; color: #065f46; }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 0.95rem;
+    }
+    .item-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .item-card-body { padding: 0.95rem; }
+    .item-card-photo {
+      width: 100%;
+      height: 155px;
+      object-fit: cover;
+      background: linear-gradient(135deg, #dbeafe, #ede9fe);
+      display: block;
+    }
+    .route-box {
       background: #eef2ff;
       border: 1px solid #c7d2fe;
       border-radius: 12px;
-      padding: 0.85rem;
-      font-size: 0.86rem;
-    }
-    .route-summary strong { color: var(--navy); }
-    .steps-list {
-      margin-top: 0.55rem;
-      padding-left: 1.15rem;
-      color: var(--muted);
-      font-size: 0.82rem;
-    }
-
-    /* Phone Simulator Frame */
-    .phone-frame {
-      background: #0f172a;
-      border-radius: 30px;
-      padding: 12px;
-      box-shadow: 0 20px 45px rgba(15, 37, 87, 0.22);
-      max-width: 720px;
-      width: 100%;
-      margin: 0 auto;
-    }
-    .phone-screen {
-      background: #f8fafc;
-      border-radius: 22px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      min-height: 560px;
-    }
-    .app-topbar {
-      background: #ffffff;
-      border-bottom: 1px solid var(--border);
-      padding: 0.75rem 1rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.6rem;
-    }
-    .brand-left {
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
-    }
-    .brand-logo {
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
-      object-fit: contain;
-      background: #fff;
-      border: 1px solid var(--border);
-    }
-    .brand-title { font-weight: 800; font-size: 0.96rem; color: var(--navy); }
-    .brand-sub { font-size: 0.72rem; color: var(--muted); }
-    .lang-pills { display: flex; gap: 0.3rem; }
-    .lang-pill {
-      border: 1px solid var(--border);
-      background: #f1f5f9;
-      color: var(--navy);
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 0.25rem 0.5rem;
-      border-radius: 999px;
-      cursor: pointer;
-    }
-    .lang-pill.active { background: var(--navy); color: #ffffff; border-color: var(--navy); }
-
-    .app-body {
-      flex: 1;
       padding: 0.9rem;
-      overflow-y: auto;
-      max-height: 520px;
+      margin: 0.75rem 0;
     }
-    .app-bottomnav {
-      background: #ffffff;
-      border-top: 1px solid var(--border);
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-    }
-    .nav-btn {
-      background: none;
-      border: none;
-      padding: 0.65rem 0.35rem;
-      font-size: 0.78rem;
-      font-weight: 700;
+    .route-steps {
+      margin-top: 0.5rem;
+      padding-left: 1.2rem;
+      font-size: 0.84rem;
       color: var(--muted);
-      cursor: pointer;
     }
-    .nav-btn.active {
-      color: var(--purple);
-      background: #f5f3ff;
-    }
+    .route-steps li { margin-bottom: 0.25rem; }
 
-    /* Interactive Blueprint Map */
-    .map-stage {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 1199 / 1312;
-      max-height: 430px;
-      margin: 0 auto;
-      border-radius: 14px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      background: linear-gradient(135deg, #e0ecff 0%, #f1f5f9 100%);
-    }
-    .map-stage img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      display: block;
-    }
-    .map-svg {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-    }
-    .map-pin {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      background: var(--navy);
-      border: 2px solid #ffffff;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-      cursor: pointer;
-      transition: transform 0.14s ease, background 0.14s ease;
-    }
-    .map-pin:hover { transform: translate(-50%, -50%) scale(1.25); }
-    .map-pin.selected {
-      background: var(--gold);
-      width: 20px;
-      height: 20px;
-      z-index: 4;
-    }
-    .map-pin.origin { background: var(--green); width: 18px; height: 18px; z-index: 3; }
-    .map-pin.dest { background: var(--purple); width: 18px; height: 18px; z-index: 3; }
-    .pin-banner {
-      margin-top: 0.75rem;
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 0.75rem 0.9rem;
-    }
-    .pin-banner h4 { color: var(--navy); font-size: 0.95rem; }
-    .pin-banner p { color: var(--muted); font-size: 0.82rem; margin-top: 0.2rem; }
-
-    /* Cards inside Phone Demo */
-    .demo-card {
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 0.85rem;
-      margin-bottom: 0.7rem;
-    }
-    .demo-card-top {
+    /* Hero Banner inside Home */
+    .hero-banner {
+      background: linear-gradient(135deg, var(--navy) 0%, var(--purple) 100%);
+      color: #ffffff;
+      border-radius: 18px;
+      padding: 1.45rem;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 0.5rem;
-      margin-bottom: 0.3rem;
+      gap: 1rem;
     }
-    .pill-tag {
-      font-size: 0.7rem;
-      font-weight: 700;
-      padding: 0.2rem 0.55rem;
-      border-radius: 999px;
-      background: #ede9fe;
-      color: var(--purple);
-    }
-    .pill-live { background: #d1fae5; color: #065f46; }
-    .small-btn {
-      background: var(--navy);
-      color: #ffffff;
-      border: none;
-      border-radius: 8px;
-      padding: 0.35rem 0.7rem;
-      font-size: 0.76rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
+    .hero-banner h1 { font-size: 1.55rem; margin-bottom: 0.25rem; }
+    .hero-banner p { opacity: 0.92; font-size: 0.94rem; max-width: 600px; }
 
-    /* FAQ Chat */
-    .chat-box {
+    /* Chat UI */
+    .chat-log {
       display: flex;
       flex-direction: column;
-      gap: 0.55rem;
-      margin-bottom: 0.75rem;
+      gap: 0.65rem;
+      max-height: 360px;
+      overflow-y: auto;
+      padding: 0.5rem 0;
+      margin-bottom: 0.85rem;
     }
-    .bubble {
-      padding: 0.65rem 0.85rem;
-      border-radius: 12px;
-      font-size: 0.84rem;
-      max-width: 90%;
-    }
-    .bubble.bot { background: #ffffff; border: 1px solid var(--border); align-self: flex-start; }
-    .bubble.user { background: var(--navy); color: #ffffff; align-self: flex-end; }
-
-    /* Deploy Checklist Section */
-    .deploy-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-      gap: 1rem;
-      margin-top: 1rem;
-    }
-    .step-card {
-      background: var(--card);
-      border: 1px solid var(--border);
+    .msg {
+      max-width: 82%;
+      padding: 0.75rem 0.95rem;
       border-radius: 14px;
-      padding: 1.1rem;
+      font-size: 0.9rem;
     }
-    .step-num {
-      display: inline-block;
-      width: 26px;
-      height: 26px;
-      line-height: 26px;
-      text-align: center;
-      border-radius: 50%;
-      background: var(--purple);
-      color: #ffffff;
-      font-size: 0.8rem;
-      font-weight: 800;
-      margin-bottom: 0.45rem;
+    .msg.bot { background: var(--surface-alt); border: 1px solid var(--border); align-self: flex-start; }
+    .msg.user { background: var(--navy); color: #ffffff; align-self: flex-end; }
+    .chat-form {
+      display: flex;
+      gap: 0.5rem;
     }
-    .step-card h4 { color: var(--navy); font-size: 0.98rem; margin-bottom: 0.3rem; }
-    .step-card p { color: var(--muted); font-size: 0.86rem; }
+    .chat-form input { margin-bottom: 0; flex: 1; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 21, 52, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 60;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: #ffffff;
+      border-radius: 18px;
+      max-width: 480px;
+      width: 100%;
+      padding: 1.25rem;
+      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.25);
+    }
+
     code {
       background: #e2e8f0;
-      padding: 0.1rem 0.35rem;
+      padding: 0.12rem 0.38rem;
       border-radius: 5px;
-      font-size: 0.82rem;
-    }
-    footer {
-      border-top: 1px solid var(--border);
-      padding: 1.5rem 1.25rem;
-      text-align: center;
-      color: var(--muted);
-      font-size: 0.88rem;
-      background: #ffffff;
+      font-size: 0.83rem;
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="container hero-grid">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo-wrap" id="logo-wrap">
+        <img id="reva-logo" alt="REVA University Logo" />
+      </div>
       <div>
-        <div class="badge">REVA UNIVERSITY • GITHUB PAGES LIVE DEMO</div>
-        <h1>REVA Campus Navigation</h1>
-        <p class="tagline">Find. Explore. Connect.</p>
-        <p class="subtitle">
-          Interactive campus blueprint map, turn-by-turn walking route planner, live event posters,
-          multilingual visitor support, and real-time Google Cloud Firestore synchronization.
-        </p>
-        <div class="cta-row">
-          <a class="btn btn-gold" href="#demo">Try Interactive Demo</a>
-          <a class="btn btn-white" href="./reva-campus.apk" download>Download Android APK</a>
-          <a class="btn btn-glass" href="./REVA_Campus_Presentation.pdf" target="_blank" rel="noopener">Presentation PDF</a>
-        </div>
+        <div class="brand-title" id="ui-app-title">REVA Campus Navigation</div>
+        <div class="brand-sub" id="ui-app-sub">Find. Explore. Connect. • Interactive Web App</div>
       </div>
-      <div class="hero-stats">
-        <div class="stat-box">
-          <div class="stat-num">25+</div>
-          <div class="stat-lbl">Mapped REVA Landmarks &amp; Blocks</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-num">4 Languages</div>
-          <div class="stat-lbl">English, Kannada, Telugu &amp; Hindi</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-num">Live Sync</div>
-          <div class="stat-lbl">Google Sign-In + Cloud Firestore</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-num">CI/CD</div>
-          <div class="stat-lbl">Auto APK + Pages via Actions</div>
-        </div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="pill-group" id="view-switch">
+        <button class="pill-btn active" data-view="laptop">Laptop View</button>
+        <button class="pill-btn" data-view="mobile">Mobile View</button>
       </div>
+      <div class="pill-group" id="lang-switch">
+        <button class="pill-btn active" data-lang="en">EN</button>
+        <button class="pill-btn" data-lang="kn">ಕನ್ನಡ</button>
+        <button class="pill-btn" data-lang="te">తెలుగు</button>
+        <button class="pill-btn" data-lang="hi">हिन्दी</button>
+      </div>
+      <a class="top-link top-link-gold" id="apk-link" href="./reva-campus.apk" download>Download APK</a>
+      <a class="top-link top-link-glass" href="./REVA_Campus_Presentation.pdf" target="_blank" rel="noopener">Slides PDF</a>
     </div>
   </header>
 
-  <main class="container">
-    <section id="demo">
-      <div class="section-head">
-        <div>
-          <h2 class="section-title">Interactive App Demo (Browser Preview)</h2>
-          <p class="section-sub">Click pins on the REVA blueprint, compute campus routes, filter buildings, or test the FAQ assistant.</p>
-        </div>
+  <div class="shell laptop-mode" id="app-shell">
+    <aside class="nav-rail" id="nav-rail">
+      <button class="rail-btn active" data-tab="home">🏠 <span data-i18n="navHome">Home &amp; Events</span></button>
+      <button class="rail-btn" data-tab="map">🗺️ <span data-i18n="navMap">Campus Map &amp; Route</span></button>
+      <button class="rail-btn" data-tab="discover">🧭 <span data-i18n="navDiscover">Discover &amp; Photos</span></button>
+      <button class="rail-btn" data-tab="faq">🤖 <span data-i18n="navFaq">FAQ AI Assistant</span></button>
+      <button class="rail-btn" data-tab="deploy">💻 <span data-i18n="navDeploy">Laptop &amp; GitHub Setup</span></button>
+      <div class="rail-divider"></div>
+      <div class="rail-footer">
+        <strong>Demo Mode Active</strong>
+        Runs 100% locally in your browser on laptop or live on GitHub Pages.
       </div>
+    </aside>
 
-      <div class="demo-layout">
-        <!-- Route & Demo Controls -->
-        <aside class="panel">
-          <h3>Campus Route Simulator</h3>
-          <div class="control-group">
-            <label for="origin-select">Start Location</label>
-            <select id="origin-select"></select>
-          </div>
-          <div class="control-group">
-            <label for="dest-select">Destination</label>
-            <select id="dest-select"></select>
-          </div>
-          <div class="control-group">
-            <label>Route Preference</label>
-            <div class="chip-row" id="pref-chips">
-              <button class="chip active" data-pref="QUICKEST">Quickest</button>
-              <button class="chip" data-pref="SHADED">Shaded</button>
-              <button class="chip" data-pref="ACCESSIBLE">Accessible</button>
-            </div>
-          </div>
-          <div class="route-summary" id="route-summary"></div>
-        </aside>
+    <main class="workspace" id="workspace"></main>
+  </div>
 
-        <!-- Phone Preview -->
-        <div class="phone-frame">
-          <div class="phone-screen">
-            <div class="app-topbar">
-              <div class="brand-left">
-                <img class="brand-logo" src="./assets/reva_college_logo.png" alt="REVA Logo" onerror="this.style.display='none'" />
-                <div>
-                  <div class="brand-title" id="ui-univ">REVA University</div>
-                  <div class="brand-sub" id="ui-sub">Campus Navigation • Live Demo</div>
-                </div>
-              </div>
-              <div class="lang-pills" id="lang-pills">
-                <button class="lang-pill active" data-lang="en">EN</button>
-                <button class="lang-pill" data-lang="kn">ಕನ್ನಡ</button>
-                <button class="lang-pill" data-lang="te">తెలుగు</button>
-                <button class="lang-pill" data-lang="hi">हिन्दी</button>
-              </div>
-            </div>
-
-            <div class="app-body" id="app-body"></div>
-
-            <nav class="app-bottomnav" id="app-nav">
-              <button class="nav-btn active" data-tab="map">Map &amp; Route</button>
-              <button class="nav-btn" data-tab="home">Home &amp; Events</button>
-              <button class="nav-btn" data-tab="discover">Discover</button>
-              <button class="nav-btn" data-tab="faq">FAQ AI</button>
-            </nav>
-          </div>
-        </div>
+  <!-- Add Event Demo Modal -->
+  <div class="modal-backdrop" id="event-modal">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;">
+        <h3 style="color:var(--navy);">Post Campus Event (Live Demo)</h3>
+        <button class="btn btn-outline" onclick="closeEventModal()">Close</button>
       </div>
-    </section>
+      <label class="field-lbl" for="evt-title">Event Title</label>
+      <input type="text" id="evt-title" placeholder="e.g., AI & Robotics Showcase" />
 
-    <section>
-      <div class="section-head">
-        <div>
-          <h2 class="section-title">How GitHub Pages Deployment Works</h2>
-          <p class="section-sub">Configured in <code>.github/workflows/static.yml</code> + <code>docs/index.html</code>.</p>
-        </div>
-      </div>
-      <div class="deploy-grid">
-        <div class="step-card">
-          <div class="step-num">1</div>
-          <h4>Push to GitHub</h4>
-          <p>Push your code to the <code>main</code> branch of your GitHub repository.</p>
-        </div>
-        <div class="step-card">
-          <div class="step-num">2</div>
-          <h4>Enable GitHub Pages</h4>
-          <p>Open <strong>Settings → Pages</strong> and choose <strong>GitHub Actions</strong> as the Source.</p>
-        </div>
-        <div class="step-card">
-          <div class="step-num">3</div>
-          <h4>Auto Test &amp; Build APK</h4>
-          <p>Workflow runs unit tests, builds <code>app-debug.apk</code>, and stages this demo site + PDF + APK.</p>
-        </div>
-        <div class="step-card">
-          <div class="step-num">4</div>
-          <h4>Share Live URL</h4>
-          <p>Visitors can try the interactive browser demo immediately or download <code>reva-campus.apk</code> for Android.</p>
-        </div>
-      </div>
-    </section>
-  </main>
+      <label class="field-lbl" for="evt-cat">Category</label>
+      <select id="evt-cat">
+        <option value="Hackathons">Hackathons</option>
+        <option value="Sports Event">Sports Event</option>
+        <option value="Culture Programs">Culture Programs</option>
+        <option value="College Events">College Events</option>
+        <option value="Campus Events">Campus Events</option>
+        <option value="Brand Events">Brand Events</option>
+      </select>
 
-  <footer>
-    REVA Campus Navigation &amp; Discovery System • Kotlin + Jetpack Compose + Firebase Firestore
-  </footer>
+      <label class="field-lbl" for="evt-loc">Campus Location</label>
+      <select id="evt-loc"></select>
+
+      <label class="field-lbl" for="evt-time">Schedule / Details</label>
+      <input type="text" id="evt-time" placeholder="Today • 2:00 PM – 5:00 PM" />
+
+      <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.86rem;margin-bottom:0.9rem;">
+        <input type="checkbox" id="evt-live" checked /> Mark as Running Now
+      </label>
+
+      <button class="btn btn-purple" style="width:100%;" onclick="submitDemoEvent()">Publish Event to Home &amp; Map</button>
+    </div>
+  </div>
 
   <script>
+    function loadSmartImage(imgEl, fileName, fallbackHtmlFn) {
+      const candidates = [
+        "./assets/" + fileName,
+        "../app/src/main/res/drawable/" + fileName
+      ];
+      let idx = 0;
+      imgEl.onerror = () => {
+        idx += 1;
+        if (idx < candidates.length) {
+          imgEl.src = candidates[idx];
+        } else {
+          imgEl.onerror = null;
+          if (fallbackHtmlFn) fallbackHtmlFn(imgEl);
+        }
+      };
+      imgEl.src = candidates[0];
+    }
+
+    loadSmartImage(document.getElementById("reva-logo"), "reva_college_logo.png", img => {
+      img.parentElement.innerHTML = `<svg viewBox="0 0 40 40" width="32" height="32"><rect width="40" height="40" rx="8" fill="#0f2557"/><text x="20" y="26" text-anchor="middle" fill="#f59e0b" font-size="18" font-weight="800" font-family="sans-serif">R</text></svg>`;
+    });
+
     const FACILITIES = [
-      { id: "fac_main_gate", name: "Main Gate & Visitor Entrance", cat: "Administrative Office", x: 0.082, y: 0.125, hours: "24 Hours", desc: "Primary gated entrance with visitor pass desk and security checkpost." },
-      { id: "fac_admin_office", name: "Administration Block", cat: "Administrative Office", x: 0.185, y: 0.148, hours: "9:00 AM – 5:00 PM", desc: "Admissions counseling, registrar services, fee desk, and ID issuance." },
-      { id: "fac_engineering", name: "School of Engineering & Tech", cat: "Departments", x: 0.175, y: 0.245, hours: "8:30 AM – 5:30 PM", desc: "Computer Science, ECE, Mechanical, Civil classrooms and labs." },
-      { id: "fac_cv_raman", name: "Sir CV Raman Block", cat: "Departments", x: 0.175, y: 0.368, hours: "8:30 AM – 5:30 PM", desc: "Engineering & applied science lecture halls and research labs." },
-      { id: "fac_visvesvaraya", name: "Sir M Visvesvaraya Block", cat: "Departments", x: 0.175, y: 0.432, hours: "8:30 AM – 5:30 PM", desc: "Major technology block with lecture theatres and accessible ramps." },
-      { id: "fac_vivekananda", name: "Swami Vivekananda Block", cat: "Departments", x: 0.175, y: 0.556, hours: "8:30 AM – 5:30 PM", desc: "Seminar halls, smart classrooms, and auditorium wing." },
-      { id: "fac_science", name: "Science Block", cat: "Laboratories", x: 0.175, y: 0.608, hours: "8:30 AM – 5:30 PM", desc: "Physics, Chemistry, Biotechnology, and Life Sciences laboratories." },
-      { id: "fac_library", name: "Central Library", cat: "Library", x: 0.368, y: 0.752, hours: "8:00 AM – 8:00 PM", desc: "Knowledge Resource Centre with reading halls, digital PCs, and e-journals." },
-      { id: "fac_cafeteria", name: "Food Court", cat: "Cafeteria", x: 0.362, y: 0.665, hours: "7:30 AM – 8:00 PM", desc: "Multi-cuisine campus food court and coffee kiosks." },
-      { id: "fac_amphitheatre", name: "Open Amphitheatre", cat: "Auditorium", x: 0.362, y: 0.600, hours: "Events & Daytime", desc: "Tiered open-air plaza for cultural fests and student showcases." },
-      { id: "fac_central_park", name: "Central Green Park", cat: "Garden", x: 0.355, y: 0.340, hours: "6:00 AM – 8:30 PM", desc: "Shaded central campus lawn and pedestrian walkways." },
-      { id: "fac_health", name: "Health Centre", cat: "Medical", x: 0.362, y: 0.520, hours: "8:30 AM – 6:00 PM", desc: "On-campus medical care, first aid, and consultation." },
-      { id: "fac_brand_store", name: "Brand Store", cat: "Shopping", x: 0.408, y: 0.125, hours: "9:00 AM – 5:30 PM", desc: "Official REVA merchandise, books, and stationery." },
-      { id: "fac_basketball", name: "Reva Basketball Court", cat: "Sports Facilities", x: 0.848, y: 0.292, hours: "6:00 AM – 8:00 PM", desc: "Regulation outdoor basketball court with evening floodlights." },
-      { id: "fac_playground", name: "REVA Playground", cat: "Sports Facilities", x: 0.848, y: 0.368, hours: "6:00 AM – 7:30 PM", desc: "Multi-sport outdoor recreation turf and athletics ground." }
+      { id: "fac_main_gate", name: "Main Gate & Visitor Entrance", cat: "Administrative Office", x: 0.082, y: 0.125, hours: "24 Hours", desc: "Primary gated entry with security checkpost and visitor pass desk.", photo: "campus_photo_main_gate.jpg" },
+      { id: "fac_karnataka_atm", name: "Karnataka Bank ATM (REVA Campus)", cat: "Administrative Office", x: 0.185, y: 0.098, hours: "24 Hours", desc: "24-hour banking and ATM kiosk near Main Gate plaza." },
+      { id: "fac_admin_office", name: "Administration Block", cat: "Administrative Office", x: 0.185, y: 0.148, hours: "9:00 AM – 5:00 PM", desc: "Admissions counseling, registrar services, fee desk, and ID card issuance.", photo: "campus_photo_admin_block.jpg" },
+      { id: "fac_engineering", name: "School of Engineering & Technology", cat: "Departments", x: 0.175, y: 0.245, hours: "8:30 AM – 5:30 PM", desc: "CSE, ECE, Mechanical, Civil classrooms and engineering faculty cabins.", photo: "campus_photo_aerial_sunset.jpg" },
+      { id: "fac_labs", name: "Innovation & Research Laboratories", cat: "Laboratories", x: 0.175, y: 0.305, hours: "9:00 AM – 5:00 PM", desc: "AI, robotics, IoT, electronics, and prototyping laboratories.", photo: "campus_photo_eng_atrium.jpg" },
+      { id: "fac_cv_raman_block", name: "Sir CV Raman Block", cat: "Departments", x: 0.175, y: 0.368, hours: "8:30 AM – 5:30 PM", desc: "Engineering & applied science lecture halls and research labs.", photo: "campus_photo_cv_raman.jpg" },
+      { id: "fac_visvesvaraya_block", name: "Sir M Visvesvaraya Block", cat: "Departments", x: 0.175, y: 0.432, hours: "8:30 AM – 5:30 PM", desc: "Major technology block with lecture theatres and accessible ramps.", photo: "campus_photo_visvesvaraya.jpg" },
+      { id: "fac_reva_library_west", name: "REVA Library (West Academic Wing)", cat: "Library", x: 0.175, y: 0.498, hours: "8:30 AM – 7:00 PM", desc: "Academic reference library serving engineering and management wings." },
+      { id: "fac_vivekananda_block", name: "Swami Vivekananda Block", cat: "Departments", x: 0.175, y: 0.556, hours: "8:30 AM – 5:30 PM", desc: "Smart classrooms, seminar halls, and auditorium wing.", photo: "campus_photo_vivekananda_day.jpg" },
+      { id: "fac_science_block", name: "Science Block", cat: "Laboratories", x: 0.175, y: 0.608, hours: "8:30 AM – 5:30 PM", desc: "Physics, Chemistry, Biotechnology, and Life Sciences laboratories.", photo: "campus_photo_science_block.jpg" },
+      { id: "fac_corporate_academy", name: "REVA Academy for Corporate Excellence", cat: "Departments", x: 0.175, y: 0.658, hours: "8:30 AM – 6:00 PM", desc: "Executive education and industry-integrated postgraduate center." },
+      { id: "fac_additional_academic", name: "Academic Block (Additional)", cat: "Classrooms", x: 0.175, y: 0.748, hours: "8:30 AM – 5:30 PM", desc: "Multi-disciplinary classrooms and examination halls." },
+      { id: "fac_reva_tanaga", name: "REVA Tanaga", cat: "Classrooms", x: 0.200, y: 0.842, hours: "8:30 AM – 5:30 PM", desc: "Studio classrooms and seminar suites near landscaped courtyard." },
+      { id: "fac_parking", name: "Main Gate & Visitor Parking", cat: "Parking", x: 0.338, y: 0.125, hours: "6:30 AM – 9:00 PM", desc: "Two-wheeler and four-wheeler parking plaza east of Main Gate." },
+      { id: "fac_bus_stop", name: "REVA Campus Bus Stop", cat: "Parking", x: 0.468, y: 0.076, hours: "7:00 AM – 8:30 PM", desc: "University shuttle and commuter bus pick-up and drop-off bay." },
+      { id: "fac_admin_garden", name: "Administration Garden", cat: "Garden", x: 0.355, y: 0.228, hours: "6:00 AM – 8:30 PM", desc: "Landscaped garden offering shaded walkways and outdoor seating." },
+      { id: "fac_central_park", name: "Central Green Park", cat: "Garden", x: 0.355, y: 0.340, hours: "6:00 AM – 8:30 PM", desc: "Lush central campus lawn connecting academic wings and food plaza.", photo: "campus_photo_courtyard_panorama.jpg" },
+      { id: "fac_brand_store", name: "Brand Store", cat: "Shopping", x: 0.408, y: 0.125, hours: "9:00 AM – 5:30 PM", desc: "Official REVA merchandise, apparel, books, and stationery." },
+      { id: "fac_health_centre", name: "Health Centre", cat: "Medical", x: 0.362, y: 0.520, hours: "8:30 AM – 6:00 PM", desc: "On-campus medical care, first aid, and student wellness consultation." },
+      { id: "fac_amphitheatre", name: "Open Amphitheatre (Saugandhika)", cat: "Auditorium", x: 0.362, y: 0.600, hours: "Events & Daytime", desc: "Tiered open-air performance amphitheatre for cultural festivals.", photo: "campus_photo_saugandhika.jpg" },
+      { id: "fac_cafeteria", name: "Food Court", cat: "Cafeteria", x: 0.362, y: 0.665, hours: "7:30 AM – 8:00 PM", desc: "Multi-cuisine student food court and coffee kiosks." },
+      { id: "fac_library", name: "Central Library", cat: "Library", x: 0.368, y: 0.752, hours: "8:00 AM – 8:00 PM", desc: "Knowledge Resource Centre with reading halls, digital PCs, and e-journals.", photo: "campus_photo_central_library.jpg" },
+      { id: "fac_reva_nest", name: "REVA NEST – Business Incubator", cat: "Laboratories", x: 0.378, y: 0.842, hours: "9:00 AM – 6:00 PM", desc: "Startup incubator with co-working pods and pitch spaces." },
+      { id: "fac_management", name: "School of Management Studies", cat: "Departments", x: 0.535, y: 0.748, hours: "8:30 AM – 5:30 PM", desc: "MBA, BBA, and executive leadership lecture halls.", photo: "campus_photo_business_school.jpg" },
+      { id: "fac_boys_hostel_1", name: "Boys Hostel 1", cat: "Hostels", x: 0.550, y: 0.476, hours: "24 Hours", desc: "On-campus residential hall with dining mess and 24/7 security." },
+      { id: "fac_boys_news_centre", name: "Boys News Centre", cat: "Hostels", x: 0.625, y: 0.516, hours: "7:00 AM – 9:00 PM", desc: "Hostel utility hub for newspapers, printouts, and snacks." },
+      { id: "fac_sports_ground", name: "Sports Ground (Cricket / Football)", cat: "Sports Facilities", x: 0.610, y: 0.248, hours: "6:00 AM – 7:00 PM", desc: "Full-size outdoor oval stadium for cricket, football, and athletics.", photo: "campus_photo_campus_aerial.jpg" },
+      { id: "fac_volleyball_court", name: "Reva Volleyball Court", cat: "Sports Facilities", x: 0.828, y: 0.205, hours: "6:00 AM – 7:30 PM", desc: "Twin outdoor volleyball courts with floodlights." },
+      { id: "fac_basketball_court", name: "Reva Basketball Court", cat: "Sports Facilities", x: 0.848, y: 0.292, hours: "6:00 AM – 8:00 PM", desc: "Regulation outdoor basketball court with spectator seating." },
+      { id: "fac_playground", name: "REVA Playground", cat: "Sports Facilities", x: 0.848, y: 0.368, hours: "6:00 AM – 7:30 PM", desc: "Multi-sport outdoor turf for student athletics and futsal." }
     ];
 
-    const EVENTS = [
-      { id: "evt1", title: "REVA Hack 2026", cat: "Hackathons", live: true, placeId: "fac_vivekananda", place: "Swami Vivekananda Block", time: "Today • 9:00 AM – 6:00 PM" },
-      { id: "evt2", title: "Annual Cultural Fest", cat: "Culture Programs", live: true, placeId: "fac_amphitheatre", place: "Open Amphitheatre", time: "Today • 4:00 PM – 8:00 PM" },
-      { id: "evt3", title: "Inter-School Basketball Cup", cat: "Sports Event", live: false, placeId: "fac_basketball", place: "Reva Basketball Court", time: "Tomorrow • 7:30 AM" }
+    const DEFAULT_EVENTS = [
+      { id: "evt_1", title: "REVA Hack 2026 — 24h Innovation Sprint", cat: "Hackathons", live: true, placeId: "fac_vivekananda_block", time: "Today • 9:00 AM – 6:00 PM", desc: "Build AI, IoT, and Campus Sustainability prototypes with industry mentors." },
+      { id: "evt_2", title: "Saugandhika Cultural Evening", cat: "Culture Programs", live: true, placeId: "fac_amphitheatre", time: "Today • 4:30 PM – 8:00 PM", desc: "Live student music, dance showcases, and open-air theatre." },
+      { id: "evt_3", title: "Inter-School Basketball Cup", cat: "Sports Event", live: false, placeId: "fac_basketball_court", time: "Tomorrow • 7:30 AM", desc: "Quarter-finals and varsity practice matches at East Sports Zone." },
+      { id: "evt_4", title: "Startup Demo Day & Pitch Showcase", cat: "College Events", live: false, placeId: "fac_reva_nest", time: "Friday • 2:00 PM", desc: "Student founders present early-stage ventures at REVA NEST." },
+      { id: "evt_5", title: "REVA Brand Merch Pop-Up", cat: "Brand Events", live: true, placeId: "fac_brand_store", time: "All Week • 10:00 AM – 5:00 PM", desc: "Limited-edition university hoodies and notebooks available now." },
+      { id: "evt_6", title: "Admissions & Campus Orientation Walk", cat: "Campus Events", live: false, placeId: "fac_admin_office", time: "Saturday • 9:30 AM", desc: "Guided campus tour starting from Administration Block plaza." }
     ];
-
-    const LANG_STRINGS = {
-      en: { univ: "REVA University", sub: "Campus Navigation • Live Demo", welcome: "Welcome to REVA Campus" },
-      kn: { univ: "ರೇವಾ ವಿಶ್ವವಿದ್ಯಾಲಯ", sub: "ಕ್ಯಾಂಪಸ್ ನ್ಯಾವಿಗೇಷನ್ • ಡೆಮೊ", welcome: "ರೇವಾ ಕ್ಯಾಂಪಸ್‌ಗೆ ಸ್ವಾಗತ" },
-      te: { univ: "రేవా విశ్వవిద్యాలయం", sub: "క్యాంపస్ నావిగేషన్ • డెమో", welcome: "రేవా క్యాంపస్‌కు స్వాగతం" },
-      hi: { univ: "रेवा विश्वविद्यालय", sub: "कैंपस नेविगेशन • लाइव डेमो", welcome: "रेवा कैंपस में स्वागत है" }
-    };
 
     const FAQ_KB = [
-      { q: "Where is Admissions?", a: "The Admissions Helpdesk is located inside the Administration Block (North Entrance Plaza, open Mon–Fri 9:00 AM – 5:00 PM, Sat till 1:00 PM)." },
-      { q: "Library Timings?", a: "The Central Library (Knowledge Resource Centre) is open Mon–Sat from 8:00 AM to 8:00 PM with quiet reading halls and digital e-journal terminals." },
-      { q: "Where is Food Court?", a: "The Food Court sits between the Open Amphitheatre and Central Library Road, open daily 7:30 AM – 8:00 PM." },
-      { q: "Sports Facilities?", a: "REVA Playground, Basketball Court, Volleyball Court, and the Cricket/Football oval are located in the East Sports Quadrant." }
+      { q: "Where is Admissions & Administration?", keys: ["admission", "admin", "fee", "id", "office"], a: "The Admissions Helpdesk & Registrar Office are inside the Administration Block at North Entrance Plaza (Mon–Fri 9:00 AM – 5:00 PM, Sat 9:00 AM – 1:00 PM)." },
+      { q: "Central Library timings?", keys: ["library", "book", "study", "reading"], a: "Central Library (Knowledge Resource Centre) is open Mon–Sat from 8:00 AM to 8:00 PM with quiet reading halls and digital e-journal terminals." },
+      { q: "Where is the Food Court?", keys: ["food", "canteen", "cafeteria", "eat", "coffee"], a: "The Food Court is centrally located between the Open Amphitheatre and Central Library Road, open daily 7:30 AM – 8:00 PM." },
+      { q: "Sports & Playground locations?", keys: ["sport", "basketball", "volleyball", "cricket", "football", "playground"], a: "REVA Sports Ground, Volleyball Court, Basketball Court, and REVA Playground are all in the East Sports Quadrant (6:00 AM – 8:00 PM)." },
+      { q: "ATM, Health Centre, or Bus Stop?", keys: ["atm", "bank", "health", "medical", "doctor", "bus", "parking"], a: "Karnataka Bank ATM is beside the Main Gate (24/7). Health Centre is near the Central Courtyard (8:30 AM – 6:00 PM). Campus Bus Stop is along North Avenue." }
     ];
 
-    let state = {
-      tab: "map",
+    const I18N = {
+      en: {
+        title: "REVA Campus Navigation",
+        sub: "Find. Explore. Connect. • Interactive Web App",
+        navHome: "Home & Events",
+        navMap: "Campus Map & Route",
+        navDiscover: "Discover & Photos",
+        navFaq: "FAQ AI Assistant",
+        navDeploy: "Laptop & GitHub Setup",
+        heroTitle: "Welcome to REVA University Smart Campus",
+        heroDesc: "Explore 30 mapped blocks, compute walking routes with construction detours, browse campus photos, and test live event posting directly on your laptop."
+      },
+      kn: {
+        title: "ರೇವಾ ಕ್ಯಾಂಪಸ್ ನ್ಯಾವಿಗೇಷನ್",
+        sub: "ಹುಡುಕಿ. ಅನ್ವೇಷಿಸಿ. ಸಂಪರ್ಕಿಸಿ. • ವೆಬ್ ಡೆಮೊ",
+        navHome: "ಮುಖಪುಟ ಮತ್ತು ಕಾರ್ಯಕ್ರಮಗಳು",
+        navMap: "ಕ್ಯಾಂಪಸ್ ನಕ್ಷೆ ಮತ್ತು ಮಾರ್ಗ",
+        navDiscover: "ಅನ್ವೇಷಿಸಿ ಮತ್ತು ಫೋಟೋಗಳು",
+        navFaq: "ಪ್ರಶ್ನೋತ್ತರ ಸಹಾಯಕ",
+        navDeploy: "ಲ್ಯಾಪ್‌ಟಾಪ್ ಮತ್ತು ಗಿಟ್‌ಹಬ್",
+        heroTitle: "ರೇವಾ ವಿಶ್ವವಿದ್ಯಾಲಯ ಕ್ಯಾಂಪಸ್‌ಗೆ ಸ್ವಾಗತ",
+        heroDesc: "30 ಕಟ್ಟಡಗಳನ್ನು ಅನ್ವೇಷಿಸಿ, ನಡಿಗೆ ಮಾರ್ಗಗಳನ್ನು ಲೆಕ್ಕಹಾಕಿ ಮತ್ತು ಕಾರ್ಯಕ್ರಮಗಳನ್ನು ವೀಕ್ಷಿಸಿ."
+      },
+      te: {
+        title: "రేవా క్యాంపస్ నావిగేషన్",
+        sub: "వెతకండి. అన్వేషించండి. కలవండి. • వెబ్ డెమో",
+        navHome: "హోమ్ & ఈవెంట్లు",
+        navMap: "క్యాంపస్ మ్యాప్ & రూట్",
+        navDiscover: "డిస్కవర్ & ఫోటోలు",
+        navFaq: "FAQ సహాయకుడు",
+        navDeploy: "ల్యాప్‌టాప్ & GitHub సెటప్",
+        heroTitle: "రేవా విశ్వవిద్యాలయ స్మార్ట్ క్యాంపస్‌కు స్వాగతం",
+        heroDesc: "30 క్యాంపస్ భవనాలను అన్వేషించండి మరియు నడక మార్గాలను సులభంగా పొందండి."
+      },
+      hi: {
+        title: "रेवा कैंपस नेविगेशन",
+        sub: "खोजें. एक्सप्लोर करें. जुड़ें. • वेब डेमो",
+        navHome: "होम और इवेंट्स",
+        navMap: "कैंपस मैप और रूट",
+        navDiscover: "डिस्कवर और फ़ोटो",
+        navFaq: "FAQ AI सहायक",
+        navDeploy: "लैपटॉप और GitHub सेटअप",
+        heroTitle: "रेवा विश्वविद्यालय स्मार्ट कैंपस में स्वागत है",
+        heroDesc: "30 कैंपस ब्लॉक देखें, पैदल मार्ग खोजें और लाइव कैंपस इवेंट ब्राउज़ करें।"
+      }
+    };
+
+    const STORAGE_KEY = "reva_campus_web_demo_events_v1";
+    function loadEvents() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : DEFAULT_EVENTS.slice();
+      } catch {
+        return DEFAULT_EVENTS.slice();
+      }
+    }
+
+    const state = {
+      tab: "home",
+      view: "laptop",
       lang: "en",
       pref: "QUICKEST",
+      detour: false,
+      zoom: 1,
       originId: "fac_main_gate",
       destId: "fac_library",
       selectedId: "fac_library",
+      eventCat: "All",
       search: "",
-      catFilter: "All",
-      chat: [{ bot: true, text: "Ask me about REVA admissions, Central Library, Food Court, or sports facilities!" }]
+      discCat: "All",
+      events: loadEvents(),
+      chat: [{ bot: true, text: "Hi! Ask me anything about REVA Campus buildings, library hours, food court, or sports grounds." }]
     };
 
-    const originSelect = document.getElementById("origin-select");
-    const destSelect = document.getElementById("dest-select");
-    FACILITIES.forEach(f => {
-      const o1 = new Option(f.name, f.id);
-      const o2 = new Option(f.name, f.id);
-      originSelect.add(o1);
-      destSelect.add(o2);
-    });
-    originSelect.value = state.originId;
-    destSelect.value = state.destId;
+    // Populate modal location select
+    const evtLocSelect = document.getElementById("evt-loc");
+    FACILITIES.forEach(f => evtLocSelect.add(new Option(f.name, f.id)));
 
     function computeRoute() {
       const a = FACILITIES.find(f => f.id === state.originId) || FACILITIES[0];
-      const b = FACILITIES.find(f => f.id === state.destId) || FACILITIES[7];
-      const midX = state.pref === "SHADED" ? 0.355 : (a.x + b.x) / 2;
-      const midY = state.pref === "SHADED" ? 0.340 : a.y;
-      const pts = [[a.x, a.y], [midX, midY], [b.x, b.y]];
-      const distNorm = Math.hypot(midX - a.x, midY - a.y) + Math.hypot(b.x - midX, b.y - midY);
-      const meters = Math.max(40, Math.round(distNorm * 680));
-      const mins = Math.max(1, Math.ceil(meters / 72));
+      const b = FACILITIES.find(f => f.id === state.destId) || FACILITIES[21];
+      const pts = [[a.x, a.y]];
+      if (state.detour) {
+        // Detour east around Central Courtyard construction marker (0.262, 0.275)
+        pts.push([0.355, a.y], [0.435, 0.42], [0.365, b.y]);
+      } else if (state.pref === "SHADED") {
+        pts.push([0.355, a.y], [0.355, 0.340], [0.362, b.y]);
+      } else if (state.pref === "ACCESSIBLE") {
+        pts.push([a.x, Math.min(a.y, b.y)], [b.x, Math.min(a.y, b.y)]);
+      } else {
+        pts.push([(a.x + b.x) / 2, a.y], [(a.x + b.x) / 2, b.y]);
+      }
+      pts.push([b.x, b.y]);
+
+      let normLen = 0;
+      for (let i = 1; i < pts.length; i++) {
+        normLen += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      }
+      const meters = Math.max(45, Math.round(normLen * 690));
+      const speed = state.pref === "ACCESSIBLE" ? 58 : 72;
+      const mins = Math.max(1, Math.ceil(meters / speed));
       return { a, b, pts, meters, mins };
     }
 
-    function renderRouteSummary() {
-      const r = computeRoute();
-      const el = document.getElementById("route-summary");
-      el.innerHTML = `
-        <strong>${r.a.name} → ${r.b.name}</strong><br/>
-        <span>Mode: ${state.pref} • <strong>${r.meters} m</strong> (~${r.mins} min walk)</span>
-        <ol class="steps-list">
-          <li>Start at <strong>${r.a.name}</strong></li>
-          <li>${state.pref === "SHADED" ? "Follow shaded walkways past Central Green Park" : "Walk along campus corridor"}</li>
-          <li>Arrive at <strong>${r.b.name}</strong></li>
-        </ol>
-      `;
+    function applyI18n() {
+      const t = I18N[state.lang];
+      document.getElementById("ui-app-title").textContent = t.title;
+      document.getElementById("ui-app-sub").textContent = t.sub;
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+        if (t[key]) el.textContent = t[key];
+      });
     }
 
-    function renderAppBody() {
-      const body = document.getElementById("app-body");
-      const t = LANG_STRINGS[state.lang];
-      document.getElementById("ui-univ").textContent = t.univ;
-      document.getElementById("ui-sub").textContent = t.sub;
+    function render() {
+      applyI18n();
+      const ws = document.getElementById("workspace");
+      const t = I18N[state.lang];
 
-      if (state.tab === "map") {
+      if (state.tab === "home") {
+        const cats = ["All", "Running Now", "Sports Event", "Hackathons", "Culture Programs", "College Events", "Campus Events", "Brand Events"];
+        const filteredEvents = state.events.filter(ev => {
+          if (state.eventCat === "All") return true;
+          if (state.eventCat === "Running Now") return ev.live;
+          return ev.cat === state.eventCat;
+        });
+
+        ws.innerHTML = `
+          <section class="hero-banner">
+            <div>
+              <h1>${t.heroTitle}</h1>
+              <p>${t.heroDesc}</p>
+            </div>
+            <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
+              <button class="btn" style="background:#f59e0b;color:#111827;" onclick="openEventModal()">+ Post Event (Demo)</button>
+              <button class="btn" style="background:#ffffff;color:#0f2557;" onclick="switchTab('map')">Open Route Map</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.85rem;">
+              <div>
+                <h2 style="color:var(--navy);font-size:1.15rem;">Campus Notice Board &amp; Live Events</h2>
+                <p style="font-size:0.84rem;color:var(--muted);">Filter by category or click Locate on Map to route straight to the venue.</p>
+              </div>
+              <button class="btn btn-outline" onclick="resetDemoEvents()">Reset Sample Events</button>
+            </div>
+            <div class="chip-row" style="margin-bottom:1rem;">
+              ${cats.map(c => `<button class="chip ${state.eventCat === c ? "active" : ""}" onclick="setEventCat('${c}')">${c}</button>`).join("")}
+            </div>
+            <div class="cards-grid">
+              ${filteredEvents.map(ev => {
+                const fac = FACILITIES.find(f => f.id === ev.placeId) || FACILITIES[0];
+                return `
+                  <article class="item-card">
+                    <div class="item-card-body">
+                      <div style="display:flex;justify-content:space-between;gap:0.4rem;align-items:center;margin-bottom:0.45rem;">
+                        <span class="badge ${ev.live ? "badge-live" : ""}">${ev.live ? "● RUNNING NOW" : ev.cat}</span>
+                        <span style="font-size:0.75rem;color:var(--muted);">${ev.cat}</span>
+                      </div>
+                      <h3 style="color:var(--navy);font-size:1rem;margin-bottom:0.35rem;">${ev.title}</h3>
+                      <p style="font-size:0.84rem;color:var(--muted);margin-bottom:0.5rem;">${ev.desc || ""}</p>
+                      <p style="font-size:0.8rem;font-weight:700;color:var(--navy);">📍 ${fac.name}</p>
+                      <p style="font-size:0.78rem;color:var(--muted);margin-bottom:0.75rem;">🕒 ${ev.time}</p>
+                      <button class="btn btn-primary" style="width:100%;" onclick="routeToPlace('${fac.id}')">Locate &amp; Navigate</button>
+                    </div>
+                  </article>
+                `;
+              }).join("")}
+            </div>
+          </section>
+        `;
+      } else if (state.tab === "map") {
         const r = computeRoute();
         const sel = FACILITIES.find(f => f.id === state.selectedId) || r.b;
-        const pointsAttr = r.pts.map(p => `${(p[0] * 1000).toFixed(1)},${(p[1] * 1000).toFixed(1)}`).join(" ");
+        const ptsAttr = r.pts.map(p => `${(p[0] * 1000).toFixed(1)},${(p[1] * 1000).toFixed(1)}`).join(" ");
         const pinsHtml = FACILITIES.map(f => {
           const cls = [
-            "map-pin",
-            f.id === state.selectedId ? "selected" : "",
+            "pin",
             f.id === state.originId ? "origin" : "",
-            f.id === state.destId ? "dest" : ""
+            f.id === state.destId ? "dest" : "",
+            f.id === state.selectedId ? "selected" : ""
           ].filter(Boolean).join(" ");
-          return `<button class="${cls}" title="${f.name}" style="left:${f.x * 100}%;top:${f.y * 100}%" onclick="selectPin('${f.id}')"></button>`;
+          const showLbl = f.id === state.selectedId || f.id === state.originId || f.id === state.destId;
+          return `<button class="${cls}" style="left:${f.x * 100}%;top:${f.y * 100}%" title="${f.name}" onclick="selectPin('${f.id}')">${showLbl ? `<span class="pin-label">${f.name.split(" (")[0]}</span>` : ""}</button>`;
         }).join("");
+        const hazardHtml = state.detour
+          ? `<div class="pin hazard" style="left:26.2%;top:27.5%" title="Walkway Maintenance Detour"><span class="pin-label" style="background:#dc2626;">Blocked Walkway</span></div>`
+          : "";
 
-        body.innerHTML = `
-          <div class="map-stage">
-            <img src="./assets/reva_campus_blueprint.png" alt="REVA Blueprint" onerror="this.style.opacity='0.1'" />
-            <svg class="map-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">
-              <polyline points="${pointsAttr}" fill="none" stroke="#5b3cc4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="18 12" />
-            </svg>
-            ${pinsHtml}
-          </div>
-          <div class="pin-banner">
-            <div class="demo-card-top">
-              <h4>${sel.name}</h4>
-              <span class="pill-tag">${sel.cat}</span>
+        ws.innerHTML = `
+          <div class="map-grid">
+            <div class="card">
+              <div class="map-toolbar">
+                <div>
+                  <h2 style="color:var(--navy);font-size:1.1rem;">REVA Interactive Campus Map</h2>
+                  <p style="font-size:0.8rem;color:var(--muted);">Green = Start • Purple = Destination • Gold = Selected</p>
+                </div>
+                <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                  <button class="btn btn-outline" onclick="zoomMap(-0.2)">−</button>
+                  <button class="btn btn-outline" onclick="resetZoom()">${Math.round(state.zoom * 100)}%</button>
+                  <button class="btn btn-outline" onclick="zoomMap(0.2)">+</button>
+                  <button class="btn ${state.detour ? "btn-danger" : "btn-outline"}" onclick="toggleDetour()">
+                    ${state.detour ? "🚧 Detour ON" : "🚧 Simulate Detour"}
+                  </button>
+                </div>
+              </div>
+
+              <div class="map-viewport">
+                <div class="map-inner" style="transform:scale(${state.zoom});">
+                  <svg class="map-bg-svg" viewBox="0 0 1000 1094" preserveAspectRatio="none">
+                    <rect width="1000" height="1094" fill="#eef4ea"/>
+                    <rect x="30" y="95" width="940" height="920" rx="28" fill="#f7faf4" stroke="#cbd5e1" stroke-width="4"/>
+                    <path d="M 80 140 L 890 140 L 890 920 L 140 920 L 140 140" fill="none" stroke="#cbd5e1" stroke-width="26" stroke-linejoin="round"/>
+                    <path d="M 355 140 L 355 920 M 140 520 L 660 520" fill="none" stroke="#e2e8f0" stroke-width="18"/>
+                    <ellipse cx="610" cy="270" rx="115" ry="75" fill="#bbf7d0" stroke="#16a34a" stroke-width="3"/>
+                    <rect x="255" y="275" width="185" height="190" rx="22" fill="#dcfce7" stroke="#22c55e" stroke-width="2"/>
+                    <rect x="785" y="190" width="110" height="240" rx="16" fill="#fed7aa" stroke="#ea580c" stroke-width="2"/>
+                  </svg>
+                  <img class="map-img" id="blueprint-img" alt="REVA Campus Blueprint" />
+                  <svg class="route-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+                    <polyline points="${ptsAttr}" fill="none" stroke="#5b3cc4" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16 10" />
+                  </svg>
+                  ${pinsHtml}
+                  ${hazardHtml}
+                </div>
+              </div>
             </div>
-            <p>${sel.desc} • <strong>Hours:</strong> ${sel.hours}</p>
-            <div style="margin-top:0.5rem;display:flex;gap:0.5rem;">
-              <button class="small-btn" onclick="setAsOrigin('${sel.id}')">Set as Start</button>
-              <button class="small-btn" style="background:#5b3cc4" onclick="setAsDest('${sel.id}')">Route Here</button>
+
+            <div style="display:flex;flex-direction:column;gap:1rem;">
+              <div class="card">
+                <h3 style="color:var(--navy);margin-bottom:0.75rem;">Walking Route Planner</h3>
+                <label class="field-lbl" for="map-origin">Origin</label>
+                <select id="map-origin" onchange="setOrigin(this.value)">
+                  ${FACILITIES.map(f => `<option value="${f.id}" ${f.id === state.originId ? "selected" : ""}>${f.name}</option>`).join("")}
+                </select>
+                <label class="field-lbl" for="map-dest">Destination</label>
+                <select id="map-dest" onchange="setDest(this.value)">
+                  ${FACILITIES.map(f => `<option value="${f.id}" ${f.id === state.destId ? "selected" : ""}>${f.name}</option>`).join("")}
+                </select>
+                <label class="field-lbl">Preference</label>
+                <div class="chip-row">
+                  ${["QUICKEST", "SHADED", "ACCESSIBLE"].map(p => `<button class="chip ${state.pref === p ? "active" : ""}" onclick="setPref('${p}')">${p}</button>`).join("")}
+                </div>
+                <div class="route-box">
+                  <strong style="color:var(--navy);">${r.a.name} → ${r.b.name}</strong>
+                  <div style="font-size:0.86rem;margin-top:0.25rem;">
+                    <strong>${r.meters} m</strong> • ~<strong>${r.mins} min</strong> walk (${state.pref})
+                    ${state.detour ? `<span class="badge badge-warn" style="margin-left:0.35rem;">Bypassed Blocked Zone</span>` : ""}
+                  </div>
+                  <ol class="route-steps">
+                    <li>Start from <strong>${r.a.name}</strong></li>
+                    <li>${state.detour ? "Detour east via Central Promenade to bypass construction" : state.pref === "SHADED" ? "Follow shaded paths along Central Green Park" : "Walk along main paved campus boulevard"}</li>
+                    <li>Arrive at <strong>${r.b.name}</strong></li>
+                  </ol>
+                </div>
+              </div>
+
+              <div class="card">
+                <span class="badge" style="margin-bottom:0.4rem;">${sel.cat}</span>
+                <h3 style="color:var(--navy);margin-bottom:0.3rem;">${sel.name}</h3>
+                <p style="font-size:0.86rem;color:var(--muted);margin-bottom:0.45rem;">${sel.desc}</p>
+                <p style="font-size:0.82rem;font-weight:700;color:var(--navy);margin-bottom:0.75rem;">🕒 ${sel.hours}</p>
+                ${sel.photo ? `<img id="selected-fac-photo" style="width:100%;height:150px;object-fit:cover;border-radius:10px;margin-bottom:0.75rem;" alt="${sel.name}" />` : ""}
+                <div style="display:flex;gap:0.5rem;">
+                  <button class="btn btn-primary" style="flex:1;" onclick="setOrigin('${sel.id}')">Set Start</button>
+                  <button class="btn btn-purple" style="flex:1;" onclick="setDest('${sel.id}')">Route Here</button>
+                </div>
+              </div>
             </div>
           </div>
         `;
-      } else if (state.tab === "home") {
-        const eventCards = EVENTS.map(ev => `
-          <div class="demo-card">
-            <div class="demo-card-top">
-              <strong>${ev.title}</strong>
-              <span class="pill-tag ${ev.live ? "pill-live" : ""}">${ev.live ? "RUNNING NOW" : ev.cat}</span>
-            </div>
-            <p style="font-size:0.82rem;color:#4b5563;margin-bottom:0.45rem;">${ev.place} • ${ev.time}</p>
-            <button class="small-btn" onclick="locateEvent('${ev.placeId}')">Locate on Map</button>
-          </div>
-        `).join("");
-        body.innerHTML = `
-          <div class="demo-card" style="background:linear-gradient(135deg,#0f2557,#5b3cc4);color:#fff;">
-            <strong>${t.welcome}</strong>
-            <p style="font-size:0.82rem;opacity:0.9;margin-top:0.25rem;">Interactive browser preview of the Home Dashboard &amp; Notice Board.</p>
-          </div>
-          ${eventCards}
-        `;
+
+        loadSmartImage(document.getElementById("blueprint-img"), "reva_campus_blueprint.png", img => {
+          img.style.display = "none";
+        });
+        if (sel.photo) {
+          loadSmartImage(document.getElementById("selected-fac-photo"), sel.photo, img => {
+            img.style.display = "none";
+          });
+        }
       } else if (state.tab === "discover") {
-        const cats = ["All", "Departments", "Library", "Cafeteria", "Sports Facilities", "Administrative Office"];
+        const cats = ["All", "Departments", "Library", "Laboratories", "Cafeteria", "Sports Facilities", "Administrative Office", "Garden", "Hostels"];
         const filtered = FACILITIES.filter(f =>
-          (state.catFilter === "All" || f.cat === state.catFilter) &&
+          (state.discCat === "All" || f.cat === state.discCat) &&
           (f.name.toLowerCase().includes(state.search.toLowerCase()) || f.desc.toLowerCase().includes(state.search.toLowerCase()))
         );
-        body.innerHTML = `
-          <div style="margin-bottom:0.65rem;">
-            <input type="text" placeholder="Search buildings, library, food court..." value="${state.search}" oninput="updateSearch(this.value)" />
-          </div>
-          <div class="chip-row" style="margin-bottom:0.75rem;">
-            ${cats.map(c => `<button class="chip ${state.catFilter === c ? "active" : ""}" onclick="setCat('${c}')">${c}</button>`).join("")}
-          </div>
-          ${filtered.map(f => `
-            <div class="demo-card">
-              <div class="demo-card-top">
-                <strong>${f.name}</strong>
-                <span class="pill-tag">${f.cat}</span>
-              </div>
-              <p style="font-size:0.82rem;color:#4b5563;margin-bottom:0.45rem;">${f.desc}</p>
-              <button class="small-btn" onclick="setAsDest('${f.id}')">Navigate Here</button>
+
+        ws.innerHTML = `
+          <section class="card">
+            <h2 style="color:var(--navy);font-size:1.15rem;margin-bottom:0.65rem;">Discover Campus Landmarks &amp; Photo Directory</h2>
+            <input type="text" placeholder="Search blocks, library, cafeteria, sports..." value="${state.search}" oninput="setSearch(this.value)" />
+            <div class="chip-row" style="margin-bottom:1rem;">
+              ${cats.map(c => `<button class="chip ${state.discCat === c ? "active" : ""}" onclick="setDiscCat('${c}')">${c}</button>`).join("")}
             </div>
-          `).join("")}
+            <div class="cards-grid">
+              ${filtered.map(f => `
+                <article class="item-card">
+                  ${f.photo ? `<img class="item-card-photo" data-photo="${f.photo}" alt="${f.name}" />` : ""}
+                  <div class="item-card-body">
+                    <span class="badge" style="margin-bottom:0.35rem;">${f.cat}</span>
+                    <h3 style="color:var(--navy);font-size:0.98rem;margin-bottom:0.3rem;">${f.name}</h3>
+                    <p style="font-size:0.83rem;color:var(--muted);margin-bottom:0.45rem;">${f.desc}</p>
+                    <p style="font-size:0.78rem;color:var(--navy);font-weight:700;margin-bottom:0.7rem;">🕒 ${f.hours}</p>
+                    <button class="btn btn-purple" style="width:100%;" onclick="routeToPlace('${f.id}')">View &amp; Route on Map</button>
+                  </div>
+                </article>
+              `).join("")}
+            </div>
+          </section>
+        `;
+        ws.querySelectorAll("img[data-photo]").forEach(img => {
+          loadSmartImage(img, img.getAttribute("data-photo"), el => { el.style.display = "none"; });
+        });
+      } else if (state.tab === "faq") {
+        ws.innerHTML = `
+          <section class="card">
+            <h2 style="color:var(--navy);font-size:1.15rem;margin-bottom:0.25rem;">REVA Campus FAQ AI Assistant</h2>
+            <p style="font-size:0.84rem;color:var(--muted);margin-bottom:0.85rem;">Tap a quick question or type your own question below.</p>
+            <div class="chip-row" style="margin-bottom:0.75rem;">
+              ${FAQ_KB.map((f, i) => `<button class="chip" onclick="askPreset(${i})">${f.q}</button>`).join("")}
+            </div>
+            <div class="chat-log" id="chat-log">
+              ${state.chat.map(m => `<div class="msg ${m.bot ? "bot" : "user"}">${m.text}</div>`).join("")}
+            </div>
+            <form class="chat-form" onsubmit="sendChat(event)">
+              <input type="text" id="chat-input" placeholder="Ask about library timings, admissions, food court, hostels..." />
+              <button class="btn btn-purple" type="submit">Ask</button>
+            </form>
+          </section>
         `;
       } else {
-        body.innerHTML = `
-          <div class="chat-box">
-            ${state.chat.map(m => `<div class="bubble ${m.bot ? "bot" : "user"}">${m.text}</div>`).join("")}
-          </div>
-          <div class="chip-row">
-            ${FAQ_KB.map((item, i) => `<button class="chip" onclick="askFaq(${i})">${item.q}</button>`).join("")}
-          </div>
+        ws.innerHTML = `
+          <section class="card">
+            <h2 style="color:var(--navy);font-size:1.18rem;margin-bottom:0.5rem;">Demo on Your Laptop or Deploy on GitHub Pages</h2>
+            <p style="font-size:0.9rem;color:var(--muted);margin-bottom:1rem;">This web application runs standalone in any modern laptop browser and automatically deploys via GitHub Actions.</p>
+            <div class="cards-grid">
+              <div class="item-card"><div class="item-card-body">
+                <span class="badge" style="margin-bottom:0.4rem;">Option 1 • Instant Laptop Demo</span>
+                <h3 style="color:var(--navy);margin-bottom:0.35rem;">Open Directly or Serve Locally</h3>
+                <p style="font-size:0.84rem;color:var(--muted);">Open <code>docs/index.html</code> directly in Chrome/Edge, or run <code>python3 -m http.server 8080</code> from the repository root and visit <code>http://localhost:8080/docs/</code>.</p>
+              </div></div>
+              <div class="item-card"><div class="item-card-body">
+                <span class="badge" style="margin-bottom:0.4rem;">Option 2 • GitHub Pages Live URL</span>
+                <h3 style="color:var(--navy);margin-bottom:0.35rem;">Automatic CI/CD Deployment</h3>
+                <p style="font-size:0.84rem;color:var(--muted);">Push to <code>main</code> and set <strong>Settings → Pages → Source</strong> to <strong>GitHub Actions</strong>. Workflow <code>.github/workflows/static.yml</code> bundles the web app, campus photos, slides, and debug APK.</p>
+              </div></div>
+              <div class="item-card"><div class="item-card-body">
+                <span class="badge" style="margin-bottom:0.4rem;">Option 3 • Live Firebase APK</span>
+                <h3 style="color:var(--navy);margin-bottom:0.35rem;">Optional GOOGLE_SERVICES_JSON</h3>
+                <p style="font-size:0.84rem;color:var(--muted);">To enable live Google Sign-In &amp; Firestore sync inside the CI-built Android APK, add your <code>app/google-services.json</code> content as a repository secret named <code>GOOGLE_SERVICES_JSON</code>.</p>
+              </div></div>
+            </div>
+          </section>
         `;
       }
     }
 
-    window.selectPin = id => { state.selectedId = id; renderAppBody(); };
-    window.setAsOrigin = id => { state.originId = id; originSelect.value = id; renderRouteSummary(); renderAppBody(); };
-    window.setAsDest = id => { state.destId = id; state.selectedId = id; state.tab = "map"; destSelect.value = id; syncNavButtons(); renderRouteSummary(); renderAppBody(); };
-    window.locateEvent = id => { state.selectedId = id; state.destId = id; state.tab = "map"; destSelect.value = id; syncNavButtons(); renderRouteSummary(); renderAppBody(); };
-    window.updateSearch = val => { state.search = val; renderAppBody(); };
-    window.setCat = c => { state.catFilter = c; renderAppBody(); };
-    window.askFaq = idx => {
+    window.switchTab = tab => {
+      state.tab = tab;
+      document.querySelectorAll(".rail-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      render();
+    };
+    window.selectPin = id => { state.selectedId = id; render(); };
+    window.setOrigin = id => { state.originId = id; render(); };
+    window.setDest = id => { state.destId = id; state.selectedId = id; render(); };
+    window.routeToPlace = id => { state.destId = id; state.selectedId = id; switchTab("map"); };
+    window.setPref = p => { state.pref = p; render(); };
+    window.toggleDetour = () => { state.detour = !state.detour; render(); };
+    window.zoomMap = delta => { state.zoom = Math.max(1, Math.min(2.2, +(state.zoom + delta).toFixed(1))); render(); };
+    window.resetZoom = () => { state.zoom = 1; render(); };
+    window.setEventCat = c => { state.eventCat = c; render(); };
+    window.setDiscCat = c => { state.discCat = c; render(); };
+    window.setSearch = v => { state.search = v; render(); };
+    window.openEventModal = () => document.getElementById("event-modal").classList.add("open");
+    window.closeEventModal = () => document.getElementById("event-modal").classList.remove("open");
+    window.resetDemoEvents = () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state.events = DEFAULT_EVENTS.slice();
+      render();
+    };
+    window.submitDemoEvent = () => {
+      const title = document.getElementById("evt-title").value.trim();
+      if (!title) return;
+      const newEvt = {
+        id: "evt_" + Date.now(),
+        title,
+        cat: document.getElementById("evt-cat").value,
+        placeId: document.getElementById("evt-loc").value,
+        time: document.getElementById("evt-time").value.trim() || "Today • Campus Live",
+        live: document.getElementById("evt-live").checked,
+        desc: "Posted in interactive laptop demo sandbox."
+      };
+      state.events = [newEvt, ...state.events];
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.events)); } catch {}
+      document.getElementById("evt-title").value = "";
+      document.getElementById("evt-time").value = "";
+      closeEventModal();
+      render();
+    };
+    window.askPreset = idx => {
       const item = FAQ_KB[idx];
       state.chat.push({ bot: false, text: item.q }, { bot: true, text: item.a });
-      renderAppBody();
+      render();
+    };
+    window.sendChat = e => {
+      e.preventDefault();
+      const input = document.getElementById("chat-input");
+      const q = input.value.trim();
+      if (!q) return;
+      const lower = q.toLowerCase();
+      const match = FAQ_KB.find(item => item.keys.some(k => lower.includes(k)));
+      const ans = match
+        ? match.a
+        : "Try asking about Admissions, Central Library, Food Court, Sports Facilities, Health Centre, or Campus Bus Stop — or jump to Discover & Photos to inspect all 30 blocks.";
+      state.chat.push({ bot: false, text: q }, { bot: true, text: ans });
+      render();
     };
 
-    function syncNavButtons() {
-      document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === state.tab));
-    }
-
-    originSelect.addEventListener("change", e => { state.originId = e.target.value; renderRouteSummary(); renderAppBody(); });
-    destSelect.addEventListener("change", e => { state.destId = e.target.value; state.selectedId = e.target.value; renderRouteSummary(); renderAppBody(); });
-
-    document.getElementById("pref-chips").addEventListener("click", e => {
-      if (!e.target.dataset.pref) return;
-      state.pref = e.target.dataset.pref;
-      document.querySelectorAll("#pref-chips .chip").forEach(c => c.classList.toggle("active", c.dataset.pref === state.pref));
-      renderRouteSummary();
-      renderAppBody();
+    document.getElementById("nav-rail").addEventListener("click", e => {
+      const btn = e.target.closest(".rail-btn");
+      if (btn) switchTab(btn.dataset.tab);
+    });
+    document.getElementById("view-switch").addEventListener("click", e => {
+      const view = e.target.dataset.view;
+      if (!view) return;
+      state.view = view;
+      document.querySelectorAll("#view-switch .pill-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+      const shell = document.getElementById("app-shell");
+      shell.classList.toggle("laptop-mode", view === "laptop");
+      shell.classList.toggle("mobile-mode", view === "mobile");
+    });
+    document.getElementById("lang-switch").addEventListener("click", e => {
+      const lang = e.target.dataset.lang;
+      if (!lang) return;
+      state.lang = lang;
+      document.querySelectorAll("#lang-switch .pill-btn").forEach(b => b.classList.toggle("active", b.dataset.lang === lang));
+      render();
     });
 
-    document.getElementById("lang-pills").addEventListener("click", e => {
-      if (!e.target.dataset.lang) return;
-      state.lang = e.target.dataset.lang;
-      document.querySelectorAll(".lang-pill").forEach(c => c.classList.toggle("active", c.dataset.lang === state.lang));
-      renderAppBody();
-    });
-
-    document.getElementById("app-nav").addEventListener("click", e => {
-      if (!e.target.dataset.tab) return;
-      state.tab = e.target.dataset.tab;
-      syncNavButtons();
-      renderAppBody();
-    });
-
-    renderRouteSummary();
-    renderAppBody();
+    render();
   </script>
 </body>
 </html>
